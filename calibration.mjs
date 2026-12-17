@@ -1,6 +1,6 @@
 // Experimental, user-selected baseline and per-AU thresholds. No inferred internal emotion.
 export const DEEP_AUS=[1,2,4,5,6,7,9,10,11,12,14,15,17,20,23,24,25,26,28,43];
-export const defaultProfile=()=>Object.fromEntries(DEEP_AUS.map(id=>[id,.42]));
+export const defaultProfile=(value=.25)=>Object.fromEntries(DEEP_AUS.map(id=>[id,value]));
 export function thresholdFor(profile,id){
  const t=typeof profile==='number'?profile:Number(profile?.[id]??.42);
  return Number.isFinite(t)?Math.max(0,Math.min(1.1,t)):.42;

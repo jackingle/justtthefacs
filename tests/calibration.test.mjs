@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {defaultProfile,baselineProfile,coverageStats,thresholdFor,DEEP_AUS} from '../calibration.mjs';
 import {classify,Session} from '../analysis.mjs';
 import {roiPixels,validRegion} from '../region.mjs';
-const p=defaultProfile();assert.equal(Object.keys(p).length,20);assert.equal(thresholdFor(p,4),.42);
+const p=defaultProfile();assert.equal(Object.keys(p).length,20);assert.equal(thresholdFor(p,4),.25);
 p[4]=.2;p[7]=.3;
 assert.equal(classify({4:.25,7:.35},{},p).name,'Anger');
 assert.equal(classify({4:.25,7:.35},{},.42).name,'Unclassified');

@@ -64,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
         url=urlsplit(self.path)
         if url.path == "/health":
             return self.response(200, {"ready": True, "engine": BACKEND.model, "version": BACKEND.version,
-                                       "apiVersion": 3, "device": BACKEND.device, "deep": True})
+                                       "apiVersion": 3, "sampleStride": True, "device": BACKEND.device, "deep": True})
         if url.path == "/deep/active":
             return self.response(200, {"job": JOB.status() if JOB else None})
         if url.path.startswith("/deep/") and JOB and url.path == "/deep/"+JOB.id:
@@ -133,8 +133,8 @@ class Handler(BaseHTTPRequestHandler):
             get=lambda k,default:q.get(k,[default])[0]
             roi=normalize_roi([float(x) for x in get("roi","0,0,1,1").split(",")])
             start=float(get("start","0"));end=float(get("end","")) if get("end","") else None
-            batch=int(get("batch","8"));max_width=int(get("size","640"))
-            if not 1<=batch<=16 or max_width not in (480,640,960) or not math.isfinite(start) or start<0 or (end is not None and (not math.isfinite(end) or end<=start)):
+            batch=int(get("batch","8"));max_width=int(get("size","640"));stride=int(get("stride","1"))
+            if stride not in (1,2,4,8) or not 1<=batch<=16 or max_width not in (480,640,960) or not math.isfinite(start) or start<0 or (end is not None and (not math.isfinite(end) or end<=start)):
                 raise ValueError()
         except (ValueError,TypeError):
             return self.response(400,{"error":"Invalid range, region or batch options."})
@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.response(409,{"error":"Another deep scan is active."})
             if not LOCK.acquire(blocking=False):
                 return self.response(429,{"error":"Engine busy. Pause live analysis before starting a deep scan."})
-            try: JOB=DeepJob({"roi":roi,"start":start,"end":end,"batch":batch,"max_width":max_width})
+            try: JOB=DeepJob({"roi":roi,"start":start,"end":end,"batch":batch,"max_width":max_width,"stride":stride})
             except Exception:
                 LOCK.release();return self.response(500,{"error":"Could not create the private temporary scan file."})
             job=JOB

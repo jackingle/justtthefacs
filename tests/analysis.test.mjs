@@ -26,5 +26,11 @@ assert.ok(Math.abs(s.events[0].durationUpper-.12)<.001);
 sample(.12,0,4);assert.equal(s.report().totalFrames,4);assert.equal(s.report().matchCounts['Unclassified | No reliable pattern'],4);assert.equal(s.duplicates,1);
 sample(.16,.8,5);sample(.4,.8,9);sample(.44,0,10);assert.equal(s.events.length,1);assert.ok(s.skipped>=3);
 s.discontinuity();sample(2,.9,1);sample(2.04,0,2);assert.equal(s.events.length,1);
+const multi=classify({1:.95,2:.95,4:.6,5:.95,7:.6});
+assert.ok(multi.allRuleMatches.some(m=>m.name==='Anger'));
+assert.ok(multi.allRuleMatches.some(m=>m.name==='Surprise'));
+const single=new Session();
+for(const [i,v] of [0,.8,0].entries()){const aus={24:v};single.observe({time:i*.04,face:true,aus,classification:classify(aus),threshold:.42,presentedFrames:i+1})}
+assert.equal(single.events[0].singleFrame,true);assert.equal(single.events[0].rapid,false);
 assert.equal(fmt(71.071),'01:11.071');
 console.log('PASS: regression checks — blendshape mapping, blink masking, expression rules, partial matches, candidate bounds, duplicate handling, discontinuities and time formatting.');

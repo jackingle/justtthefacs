@@ -12,8 +12,8 @@ class Element {
  getBoundingClientRect(){return {width:640,height:360,left:0,top:0}}
 }
 const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element(m[1])]));
-for(const id of DEEP_AUS){const e=new Element('au'+id);e.value='.42';elements.set('au'+id,e)}
-for(const [id,val] of Object.entries({roiX:'0',roiY:'0',roiW:'100',roiH:'100',start:'0',end:'',size:'640',batch:'8',baseStart:'0',baseEnd:'1',baseMargin:'.10',hysteresis:'.05'}))elements.get(id).value=val;
+for(const id of DEEP_AUS){const e=new Element('au'+id);e.value='.25';elements.set('au'+id,e)}
+for(const [id,val] of Object.entries({roiX:'0',roiY:'0',roiW:'100',roiH:'100',start:'0',end:'',size:'640',batch:'8',stride:'1',preset:'.25',baseStart:'0',baseEnd:'1',baseMargin:'.10',hysteresis:'.05'}))elements.get(id).value=val;
 const video=elements.get('video');Object.assign(video,{readyState:2,videoWidth:854,videoHeight:480,duration:1});
 globalThis.document={getElementById:id=>elements.get(id)};
 globalThis.confirm=()=>true;
@@ -45,4 +45,9 @@ assert.equal(elements.get('exportJson').disabled,false);
 elements.get('baseline').onclick();assert.match(elements.get('calStatus').textContent,/12 source frames/);
 assert.ok(requests.every(r=>r.options.headers['X-JTF-Token']==='local-test-token'));
 assert.equal(requests.filter(r=>r.url.includes('/deep?')).length,1);
+const count=requests.length;
+const imported=new Blob([JSON.stringify({mode:'deep',rawRows:rows,source:state.meta,jobState:'completed',title:'previous.mp4'})]);elements.get('importJson').files=[imported];await elements.get('importJson').onchange();
+assert.match(elements.get('scanStatus').textContent,/Imported 12/);assert.equal(requests.length,count);
+elements.get('preset').value='.15';elements.get('preset').onchange();assert.equal(requests.length,count);
+assert.match(elements.get('eventPageInfo').textContent,/No matching events/);
 console.log('PASS: mocked deep controller upload, recovery, summary, coverage, baseline and export enabling.');

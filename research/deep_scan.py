@@ -54,7 +54,7 @@ class Cancelled(Exception):
     pass
 
 def scan_video(path, backend, roi=None, start=0., end=None, batch=8, max_width=640, on_ready=lambda meta:None,
-               on_batch=lambda rows:None, cancelled=lambda:False):
+               on_batch=lambda rows:None, cancelled=lambda:False, stride=1):
     import numpy as np
     x,y,w,h=normalize_roi(roi)
     meta=probe_video(path,start,end)
@@ -62,18 +62,22 @@ def scan_video(path, backend, roi=None, start=0., end=None, batch=8, max_width=6
     first,last=selected[0][0],selected[-1][0]
     if last-first+1 != len(selected):
         raise RuntimeError("Selected interval is not contiguous.")
+    if stride not in (1,2,4,8): raise ValueError("Invalid scan density.")
+    expected=len(selected)
+    selected=selected[::stride]
+    last=selected[-1][0]
     W,H=meta["width"],meta["height"]
     # Use even crop dimensions/offsets to match FFmpeg chroma formats.
     cx=min(W-2,int(x*W)//2*2); cy=min(H-2,int(y*H)//2*2)
     cw=max(2,min(W-cx,int(w*W))//2*2);ch=max(2,min(H-cy,int(h*H))//2*2)
     scale=min(1.,max_width/max(cw,ch))
     ow=max(2,round(cw*scale/2)*2);oh=max(2,round(ch*scale/2)*2)
-    meta.update({"total":len(selected),"firstFrame":first,"lastFrame":last,"startTime":selected[0][1],
+    meta.update({"total":len(selected),"expectedSourceFrames":expected,"sampleStride":stride,"firstFrame":first,"lastFrame":last,"startTime":selected[0][1],
                  "endTime":selected[-1][1],"roi":list((x,y,w,h)),"cropPixels":[cx,cy,cw,ch],"analysisSize":[ow,oh],
                  "sourceFPS":meta.pop("fps"),"decoder":"FFmpeg passthrough + ffprobe per-frame PTS"})
     on_ready(meta)
     if cancelled(): raise Cancelled()
-    filt=f"select='between(n,{first},{last})',crop={cw}:{ch}:{cx}:{cy},scale={ow}:{oh}:flags=bilinear"
+    filt=f"select='between(n,{first},{last})*not(mod(n-{first},{stride}))',crop={cw}:{ch}:{cx}:{cy},scale={ow}:{oh}:flags=bilinear"
     cmd=["ffmpeg","-nostdin","-v","error","-threads","1","-noautorotate","-protocol_whitelist","file,pipe","-format_whitelist","mov,matroska,webm","-i",str(path),
          "-map","0:v:0","-an","-sn","-dn","-filter_threads","1","-vf",filt,"-fps_mode","passthrough",
          "-frames:v",str(len(selected)),"-f","rawvideo","-pix_fmt","rgb24","-threads","1","-"]

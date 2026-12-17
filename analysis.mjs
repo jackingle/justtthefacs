@@ -21,7 +21,7 @@ const RULES=[
  {name:'Contempt',patterns:[[14]],unilateral:true}
 ];
 export function classify(aus,asymmetry={},threshold=.42){
- const ranked=[];
+ const ranked=[],allRuleMatches=[];
  for(const rule of RULES){
    let best=null;
    for(const pattern of rule.patterns){
@@ -33,6 +33,7 @@ export function classify(aus,asymmetry={},threshold=.42){
      const exact=coverage===1&&!weakSingle;
      const rank=(exact?2:hits.length>=2?1:0)+coverage*.65+avg*.35+(hits.length-1)*.09;
      const cand={name:rule.name,pattern,hits,coverage,exact,rank,quality:exact?'Rule match':hits.length>=2?'Partial match':'Weak component'};
+     if(exact)allRuleMatches.push({name:rule.name,pattern,confounded:rule.name==='Surprise'&&pattern.includes(26)&&(aus[5]||0)<thresholdFor(threshold,5)});
      if(hits.length&&(!best||cand.rank>best.rank))best=cand;
    }
    if(best)ranked.push(best);
@@ -45,11 +46,11 @@ export function classify(aus,asymmetry={},threshold=.42){
  const speechConfound=(aus[26]||0)>.34;
  // Jaw opening is not proof of speech. Flag surprise matches that depend on the jaw without upper-lid support.
  const jawConfounded=meaningful&&best.exact&&best.name==='Surprise'&&best.pattern.includes(26)&&(aus[5]||0)<thresholdFor(threshold,5);
- return {name:tied?'Ambiguous':jawConfounded?'Unclassified':meaningful?best.name:'Unclassified',match:tied?'Ambiguous match':jawConfounded?'Jaw-confounded match':meaningful?best.quality:'No reliable pattern',best:best||null,alternatives:tied?[best,...alternatives]:alternatives,ranked,speechConfound,blink:(aus[45]||0)>.6,eyeClosed:(aus[43]||0)>=thresholdFor(threshold,43)};
+ return {name:tied?'Ambiguous':jawConfounded?'Unclassified':meaningful?best.name:'Unclassified',match:tied?'Ambiguous match':jawConfounded?'Jaw-confounded match':meaningful?best.quality:'No reliable pattern',best:best||null,alternatives:tied?[best,...alternatives]:alternatives,ranked,allRuleMatches,speechConfound,blink:(aus[45]||0)>.6,eyeClosed:(aus[43]||0)>=thresholdFor(threshold,43)};
 }
 export class Session{
  constructor(){this.reset()}
- reset(){this.rows=[];this.events=[];this.counts={};this.matchCounts={};this.auCounts={};this.total=0;this.faces=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0;this.maxGap=0}
+ reset(){this.rows=[];this.events=[];this.counts={};this.matchCounts={};this.allRuleCounts={};this.confoundedRuleCounts={};this.auCounts={};this.total=0;this.faces=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0;this.maxGap=0}
  discontinuity(){this.active.clear();this.last=null;this.segment++}
  observe({time,aus,classification,face,threshold,presentedFrames,frameDelta=.033,faceScore,facesDetected,facesAnalyzed,engine,sourceFrame,hysteresis=0}){
    if(!Number.isFinite(time))return;
@@ -62,8 +63,11 @@ export class Session{
    this.total++;this.sourceFrames+=1+missed;this.minTime=Math.min(this.minTime,time);this.maxTime=Math.max(this.maxTime,time);
    const label=face?classification.name:'No face';
    this.counts[label]=(this.counts[label]||0)+1;const quality=face?classification.match:'No face';const mk=label+' | '+quality;this.matchCounts[mk]=(this.matchCounts[mk]||0)+1;if(face)this.faces++;
+   const ruleMatches=face?(classification.allRuleMatches||[]):[];
+   for(const name of new Set(ruleMatches.filter(m=>!m.confounded).map(m=>m.name)))this.allRuleCounts[name]=(this.allRuleCounts[name]||0)+1;
+   for(const name of new Set(ruleMatches.filter(m=>m.confounded).map(m=>m.name)))this.confoundedRuleCounts[name]=(this.confoundedRuleCounts[name]||0)+1;
    if(this.rows.length>=24000){this.rows.shift();this.truncated++}
-   this.rows.push({time,segment:this.segment,label,threshold,engine,faceScore,facesDetected,facesAnalyzed,sourceFrame,match:face?classification.match:'No face',aus:face?{...aus}:{},blink:classification?.blink||false,eyeClosed:classification?.eyeClosed||false,speechConfound:classification?.speechConfound||false});
+   this.rows.push({time,segment:this.segment,label,threshold,engine,faceScore,facesDetected,facesAnalyzed,sourceFrame,match:face?classification.match:'No face',ruleMatches,aus:face?{...aus}:{},blink:classification?.blink||false,eyeClosed:classification?.eyeClosed||false,speechConfound:classification?.speechConfound||false});
    if(!face){this.active.clear();this.last={time,presentedFrames,face:false};return}
    for(const id of Object.keys(AU_NAMES).map(Number)){
      const val=aus[id]||0;const activation=thresholdFor(threshold,id);const e=this.active.get(id);
@@ -74,12 +78,13 @@ export class Session{
        else if(last&&last.face&&dt>0&&dt<=.10&&!last.above?.includes(id))this.active.set(id,{id,before:last.time,onset:time,last:time,apex:time,peak:val,samples:1,maxGap:dt,segment:this.segment});
      }else if(e){
        this.active.delete(id);const upper=time-e.before,lower=e.last-e.onset;const rapid=id!==45&&id!==43&&e.samples>=2&&upper<=.50&&upper>=.04&&Math.max(e.maxGap,dt)<=.10;
-       const event={...e,offset:time,durationLower:lower,durationUpper:upper,rapid};
-       if(this.events.length>=3000){this.events.shift();this.truncatedEvents++}this.events.push(event);
+       const singleFrame=id!==45&&id!==43&&e.samples===1&&upper<=.50&&Math.max(e.maxGap,dt)<=.10;
+       const event={...e,singleFrame,offset:time,durationLower:lower,durationUpper:upper,rapid};
+       if(this.events.length>=240000){this.events.shift();this.truncatedEvents++}this.events.push(event);
      }
    }
    this.last={time,presentedFrames,face:true,above:Object.keys(aus).map(Number).filter(id=>aus[id]>=thresholdFor(threshold,id))};
  }
- report(){return {version:'0.3.0',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,coverage:coverageStats(this.total,this.skipped,this.maxGap),duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},matchCounts:{...this.matchCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
+ report(){return {version:'0.3.1',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,coverage:coverageStats(this.total,this.skipped,this.maxGap),duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},matchCounts:{...this.matchCounts},allRuleCounts:{...this.allRuleCounts},confoundedRuleCounts:{...this.confoundedRuleCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
 }
 export const fmt=t=>{if(!Number.isFinite(t))return '—';const ms=Math.round(t*1000),s=Math.floor(ms/1000),m=Math.floor(s/60);return `${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${String(ms%1000).padStart(3,'0')}`};

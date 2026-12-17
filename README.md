@@ -1,4 +1,4 @@
-# Just the FACS — v0.3.0 research preview
+# Just the FACS — v0.3.1 research preview
 
 An unpacked Chrome / Microsoft Edge Manifest V3 extension for **visible facial movement review**. Live mode uses bundled MediaPipe by default; Deep Analysis uses Py-Feat v2 through an authenticated local Python companion.
 
@@ -59,12 +59,12 @@ Use Python 3.12 and a platform-compatible FFmpeg installation with shared librar
 - Choose maximum input dimension (480, 640 or 960) and batch size (1–16); default 640 and 8. A smaller face region/size reduces processing work but can lose detail, so visually inspect it. The companion probes timestamps and uses FFmpeg sequential decoded frames in passthrough mode, not HTML video seeks or playback sampling.
 - Click Start deep scan. Progress shows the actual processed/source frame count and rough speed/ETA. Work proceeds independently of playback; you may pause or review the video. Cancel after the current batch. Scan results remain in companion memory until replaced, forgotten, or the server stops; a reconnect with the same token can recover them. The uploaded file is a temporary local copy and is normally deleted after completion, cancellation, or failure. A force-killed process may leave an OS temporary file.
 - Review frame indexes, timestamps, visible AU scores, pattern match quality, onset/apex/offset and duration bounds. Click a row or event to seek the same locally selected video; media element seeks are approximate, but scan timestamps are the decoded source timestamps, not playback seeks.
-- Edit each AU threshold to reclassify existing scores without re-running the model. Default .42 is retained for comparison only. The **optional subject baseline** is an explicitly chosen interval of at least 10 face frames; the median, median absolute deviation (MAD) and minimum rise define a conservative effective threshold, max(manual threshold, median + max(margin, 3×MAD)). Values above 1 effectively disable that AU. Do not assume the baseline is neutral or the same person unless you verify it yourself.
+- Edit each AU threshold to reclassify existing scores without re-running the model. The default is now .25; .15/.20/.30/.42 sensitivity presets are available. Lower thresholds can increase false positives and merge movements. The **optional subject baseline** is an explicitly chosen interval of at least 10 face frames; the median, median absolute deviation (MAD) and minimum rise define a conservative effective threshold, max(manual threshold, median + max(margin, 3×MAD)). Values above 1 effectively disable that AU. Do not assume the baseline is neutral or the same person unless you verify it yourself.
 - Exports include frame CSV (all 20 raw AU scores, per-AU thresholds, baseline deltas), JSON (raw results, source metadata, coverage, calibration, events) and events CSV/standalone HTML. Print the HTML report to PDF. Calibration never changes raw inference scores. Thresholds and hysteresis are exploratory and require ground-truth validation against certified FACS coding.
 
 ## Temporal events and coverage
 
-A short movement candidate requires a bounded onset/offset across contiguous samples, at least two activated/continuing samples, upper duration bound ≤500 ms and gaps ≤100 ms. Deep Analysis can apply a separate lower release threshold (hysteresis) to avoid noise-induced breaks. AU43 (eye closure) and AU45 (blink) are excluded from brief candidates. Movements at the start/end of a scan or interrupted by missing faces may be unbounded and not counted. Rapid-candidate totals are not evidence of concealed emotion or deception.
+A short movement candidate requires a bounded onset/offset across contiguous samples, at least two activated/continuing samples, upper duration bound ≤500 ms and gaps ≤100 ms. Deep Analysis can apply a separate lower release threshold (hysteresis) to avoid noise-induced breaks. AU43 (eye closure) and AU45 (blink) are excluded from brief candidates. Movements at the start/end of a scan or interrupted by missing faces may be unbounded and not counted. One-frame bounded peaks are listed separately as single-frame candidates; they are not verified microexpressions. Rapid-candidate totals are not evidence of concealed emotion or deception.
 
 Deep coverage counts actual decoded frames vs selected source frames. Variable frame rate is supported if FFprobe supplies strictly increasing presentation timestamps; invalid timestamps are rejected instead of guessed. A partial failure/cancel is labeled. Live coverage is approximate (repeated playback and seeks can affect counts); the overlay and report warn below 95% or if any within-segment gap exceeds 100 ms. Even complete video-frame coverage cannot prove a microexpression or guarantee sufficient frame rate. If the model fails to find the target, coverage of detected faces is separately reported. No claim about a person's emotional state is justified by an AU score.
 
@@ -102,3 +102,11 @@ It samples exact source frame indexes under the constant frame-rate assumption a
 - [FACS expression-pattern reference](https://pmc.ncbi.nlm.nih.gov/articles/PMC7264164/) (Table 3)
 - [Limits of inferring emotion from facial movement](https://doi.org/10.1177/1529100619832930)
 - Bundled MediaPipe package @mediapipe/tasks-vision 0.10.22-rc.20250304 and Face Landmarker model v1, with license in `vendor/LICENSE.txt`.
+
+### v0.3.1: Reuse results instead of repeating inference
+
+Open Deep Analysis and choose **Import report JSON** to reopen a v0.3 Deep Analysis export. No companion is needed to change thresholds, filter all full-rule matches (including secondary matches), or page through movement events. To seek the original video, open it before import or attach it when prompted. Use only the matching original footage.
+
+A fixed ROI crop is optional; it is not identity tracking. **Scan density** defaults to every source frame; the updated companion additionally supports every 2nd, 4th, or 8th frame for quicker previews. Sparse previews explicitly report reduced coverage and cannot establish reliable brief-event timing. A companion restart using the updated files is needed for quick previews, not report import.
+
+In Py-Feat live mode the threshold starts at .25 and display stabilization is off; MediaPipe retains its prior default. Current-frame full rule matches appear separately from the main display. These are exploratory classification rules, not certified FACS coding or reliable inference of a person's emotions.
