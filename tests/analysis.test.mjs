@@ -47,3 +47,43 @@ for(const [i,v] of [0,.8,0].entries()){const aus={24:v};single.observe({time:i*.
 assert.equal(single.events[0].singleFrame,true);assert.equal(single.events[0].rapid,false);
 assert.equal(fmt(71.071),'01:11.071');
 console.log('PASS: regression checks — blendshape mapping, blink masking, expression rules, partial matches, candidate bounds, duplicate handling, discontinuities and time formatting.');
+
+// Contradiction-aware scoring and reporting (v0.3.4).
+for(const mouth of [{},{25:.85},{26:.85}]){
+ const c=classify({1:.85,2:.85,5:.85,...mouth});
+ assert.equal(c.name,'Surprise');assert.equal(c.suppressedFits.length,0);
+}
+for(const tension of [4,7,20]){
+ const c=classify({1:.85,2:.85,5:.85,[tension]:.85});
+ assert.equal(c.name,'Fear');
+ assert.ok(!c.ranked.some(f=>f.name==='Surprise'));
+ const excluded=c.suppressedFits.find(f=>f.name==='Surprise');
+ assert.ok(excluded.suppressed&&excluded.contradictions.includes(tension)&&excluded.penalty>0);
+ assert.ok(c.allRuleMatches.some(m=>m.name==='Surprise'&&m.confounded&&m.suppressed));
+}
+const tense=classify({1:.85,2:.85,5:.85,7:.85});
+assert.equal(tense.match,'Partial match');
+assert.ok(!tense.allRuleMatches.some(m=>m.name==='Fear'));
+const partial=classify({1:.8,2:.8,7:.8});
+assert.equal(partial.name,'Fear');
+assert.equal(partial.suppressedFits.length,0);
+assert.ok(partial.ranked.find(f=>f.name==='Surprise').contradictions.includes(7));
+assert.notEqual(classify({7:.85}).name,'Fear');
+assert.equal(classify({1:.85,2:.85,5:.85,7:.24}).name,'Surprise');
+for(const eye of [{45:.9},{43:.9}]){
+ const blink=classify({1:.85,2:.85,5:.85,7:.85,...eye});
+ assert.deepEqual(blink.ignoredAUs,[5,7]);
+ assert.ok(!blink.suppressedFits.length);
+ assert.notEqual(blink.name,'Fear');
+}
+const contested=new Session();
+const samples=[{1:.85,2:.85,5:.85,7:.85},{1:.85,2:.85,7:.85},{1:.85,2:.85,5:.85,7:.85,45:.9}];
+for(const [i,aus] of samples.entries())contested.observe({time:i*.04,aus,face:true,classification:classify(aus),threshold:.25,presentedFrames:i+1});
+const report=contested.report();
+assert.equal(report.suppressedCounts.Surprise,1);
+assert.equal(report.allRuleCounts.Surprise,undefined);
+assert.ok(report.frames[0].suppressedFits.some(f=>f.name==='Surprise'&&f.contradictions.includes(7)));
+assert.ok(report.frames[1].contradictedFits.some(f=>f.name==='Surprise'&&f.penalty>0));
+assert.deepEqual(report.frames[2].ignoredAUs,[5,7]);
+assert.equal(report.frames[2].aus[7],.85);
+console.log('PASS: Surprise/Fear discrimination, blink exclusions and diagnostic reporting.');

@@ -1,4 +1,4 @@
-# Just the FACS — v0.3.3 research preview
+# Just the FACS — v0.3.4 research preview
 
 An unpacked Chrome / Microsoft Edge Manifest V3 extension for **visible facial movement review**. Live mode uses bundled MediaPipe by default; Deep Analysis uses Py-Feat v2 through an authenticated local Python companion.
 
@@ -122,3 +122,10 @@ The new default runs in the browser without a Python companion. It uses the bund
 Settings allow **MediaPipe Original** for an A/B comparison; **GPU preferred / CPU fallback** tries the browser GPU, then uses CPU if creation or inference fails. Enhanced defaults to a 0.20 mouth threshold separately from the 0.25 global threshold. Automatic ROI uses previous face landmarks and periodically refreshes the full selected region, not identity tracking. Disable automatic crop or use the manual target face region if multiple faces are present.
 
 The Inspect view displays raw vs enhanced AU24, AU23 and reference status. JSON exports retain raw blendshape-derived AU scores, enhanced values, geometry evidence, delegate and auto-crop metadata; CSV includes key comparison fields. Live speed displays measured sample throughput; frame coverage is separate. This new heuristic has synthetic regression coverage; real-device output/accuracy requires A/B testing against the original adapter, Py-Feat and human FACS annotations. Do not equate AU proxies with calibrated FACS intensity or expression labels with internal emotions.
+
+
+### v0.3.4: Contradiction-aware Fear / Surprise scoring
+
+Raised brows (AU1+AU2) and upper lid raise (AU5) support Surprise; AU25 (lips part) does not contradict that fit. If AU4, AU7 or AU20 also crosses its threshold with that full upper-face pattern, Surprise is excluded from the winning and alternative fits and recorded separately with the conflicting AUs. With only partial upper-face evidence, tension reduces the Surprise score rather than automatically excluding it. AU1+AU2+AU7 supports a partial Fear-associated pattern, including when AU5 is present. AU7 alone is nonspecific and is not a Fear rule. Blinks and eye closure exclude AU5/AU7 from the classifier without deleting their raw scores. Mouth and smile contradictions also apply smaller, grouped penalties to competing fits.
+
+Live and Deep Analysis share these rules. The live overlay and frame inspector indicate exclusions and penalties; JSON and CSV preserve the scored and excluded candidates and conflicting AUs. Uncontested full-rule counts exclude contradicted matches. Import existing report JSON in Deep Analysis to recalculate from stored scores without inference. No companion or detector update is required. These are exploratory expression-configuration heuristics, not standardized EMFACS criteria or a validated classification of a person's emotional state; in particular, stable anatomical features and detector errors can still alter AU scores.
