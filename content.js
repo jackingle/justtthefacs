@@ -33,7 +33,7 @@
     clearVideo();video=chosen;epoch++;busy=false;lastSentTime=-1;post('reset',{reason:'video changed',epoch});state();
     if(video){
       const v=video;
-      add(v,'play',()=>{state();sendFrame(true)});add(v,'pause',()=>{state();sendFrame(true)});add(v,'seeked',()=>{epoch++;busy=false;lastSentTime=-1;post('discontinuity',{epoch});state();sendFrame(true)});add(v,'ratechange',state);
+      add(v,'play',()=>{state();sendFrame(true)});add(v,'pause',()=>{state();sendFrame(true)});add(v,'seeked',()=>{epoch++;busy=false;lastSentTime=-1;post('discontinuity',{epoch});state();sendFrame(true)});add(v,'ratechange',state);add(v,'ended',()=>{state();post('ended',{epoch})});
       add(v,'loadedmetadata',()=>{epoch++;busy=false;post('reset',{reason:'source changed',epoch});state()});
       const tick=(_,meta)=>{if(video!==v)return;if(prevMeta){const n=meta.presentedFrames-prevMeta.presentedFrames,dt=meta.mediaTime-prevMeta.mediaTime;if(n>0&&dt>0&&dt/n>.008&&dt/n<.12)frameDelta=dt/n}prevMeta=meta;sendFrame(false,meta.mediaTime,meta.presentedFrames);callback=v.requestVideoFrameCallback(tick)};
       if(v.requestVideoFrameCallback)callback=v.requestVideoFrameCallback(tick);sendFrame(true);

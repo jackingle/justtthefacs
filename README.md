@@ -1,4 +1,4 @@
-# Just the FACS — v0.3.4 research preview
+# Just the FACS — v0.3.5 research preview
 
 An unpacked Chrome / Microsoft Edge Manifest V3 extension for **visible facial movement review**. Live mode uses bundled MediaPipe by default; Deep Analysis uses Py-Feat v2 through an authenticated local Python companion.
 
@@ -129,3 +129,8 @@ The Inspect view displays raw vs enhanced AU24, AU23 and reference status. JSON 
 Raised brows (AU1+AU2) and upper lid raise (AU5) support Surprise; AU25 (lips part) does not contradict that fit. If AU4, AU7 or AU20 also crosses its threshold with that full upper-face pattern, Surprise is excluded from the winning and alternative fits and recorded separately with the conflicting AUs. With only partial upper-face evidence, tension reduces the Surprise score rather than automatically excluding it. AU1+AU2+AU7 supports a partial Fear-associated pattern, including when AU5 is present. AU7 alone is nonspecific and is not a Fear rule. Blinks and eye closure exclude AU5/AU7 from the classifier without deleting their raw scores. Mouth and smile contradictions also apply smaller, grouped penalties to competing fits.
 
 Live and Deep Analysis share these rules. The live overlay and frame inspector indicate exclusions and penalties; JSON and CSV preserve the scored and excluded candidates and conflicting AUs. Uncontested full-rule counts exclude contradicted matches. Import existing report JSON in Deep Analysis to recalculate from stored scores without inference. No companion or detector update is required. These are exploratory expression-configuration heuristics, not standardized EMFACS criteria or a validated classification of a person's emotional state; in particular, stable anatomical features and detector errors can still alter AU scores.
+
+
+### v0.3.5: Expression-first video reports
+
+The Report tab opens automatically when playback ends (also accessible before the end). Live and Deep Analysis reports now lead with an expression distribution and a concise plain-language summary. Percentages use one best-fit emotion-associated label per classified sample; weak and partial matches are included, and secondary matches are not double counted. Counts of face frames without an expression label and frames without a usable face are shown separately to make the denominator explicit. These are percentages of analyzed classified frames, not estimates of emotional intensity, confidence or duration. The existing AU evidence, rule-fit counts, timing and coverage are retained below. JSON includes the structured expressionSummary; HTML exports include the same summary and explanation. No detection or companion changes.

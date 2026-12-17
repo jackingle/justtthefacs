@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Just the FACS",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Live facial movement review and local frame-by-frame Py-Feat research analysis.",
   "permissions": [
     "activeTab",

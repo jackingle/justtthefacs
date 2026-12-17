@@ -106,9 +106,27 @@ export function classify(aus,asymmetry={},threshold=.25){
  return {name:label,match,best,alternatives,ranked:fits,suppressedFits,allRuleMatches,activeAUs:active,ignoredAUs,closeFit:!!(best&&alternatives[0]&&best.rank-alternatives[0].rank<.07),speechConfound:value(26)>.34,blink:value(45)>.6,eyeClosed:active.includes(43)};
 }
 const recordFit=({name,pattern,hits,quality,rank,baseRank,penalty,contradictions,suppressed})=>({name,pattern,hits,quality,score:rank,baseScore:baseRank,penalty,contradictions,suppressed});
+// Aggregate one winning label per frame, not overlapping rules or AU events.
+// Use lifetime session counters, which remain complete even when frame rows are capped.
+const EXPRESSION_NAMES=['Anger','Fear','Surprise','Sadness','Happiness','Disgust','Contempt'];
+export const formatExpressionPercent=p=>p>0&&p<.05?'<0.1%':Number(p.toFixed(1))+'%';
+export function summarizeExpressions(counts={},totalFrames=0,faceFrames=0,multipleFaceFrames=0){
+ const classifiedFrames=EXPRESSION_NAMES.reduce((n,name)=>n+(counts[name]||0),0);
+ const patterns=EXPRESSION_NAMES.filter(name=>counts[name]>0).map(name=>({
+  name,count:counts[name],percent:100*counts[name]/classifiedFrames
+ })).sort((a,b)=>b.count-a.count);
+ const otherFaceFrames=Math.max(0,faceFrames-classifiedFrames),noFaceFrames=Math.max(0,totalFrames-faceFrames);
+ const statement=patterns.length?'The subject’s facial expressions matched the following emotion-associated patterns: '+patterns.map(p=>p.name+' ('+formatExpressionPercent(p.percent)+')').join(', ')+'.':totalFrames?'No emotion-associated facial expression patterns were classified in the analyzed frames.':'Analyze a video to build an expression summary.';
+ const basis=totalFrames?classifiedFrames.toLocaleString()+' of '+totalFrames.toLocaleString()+' analyzed frames received an expression label ('+formatExpressionPercent(100*classifiedFrames/totalFrames)+'). '+otherFaceFrames.toLocaleString()+' had a face but no emotion-associated label; '+noFaceFrames.toLocaleString()+' had no usable face. Percentages are based only on classified frames (including weak and partial fits), not video duration. Rounding and repeated review may affect the distribution.'+(multipleFaceFrames?' Multiple faces were detected in '+multipleFaceFrames.toLocaleString()+' frames; analyzed faces may not be the same subject throughout.':''):'';
+ return {classifiedFrames,otherFaceFrames,noFaceFrames,totalFrames,faceFrames,multipleFaceFrames,denominator:'classified_frames',patterns,statement,basis,disclaimer:'This analysis is limited to visible facial-expression patterns. It does not establish what the subject actually felt, or imply intent, motive, or truthfulness.'};
+}
+export function expressionDistributionHtml(s){
+ return s.patterns.map(p=>`<div class="expression-share"><span>${p.name}</span><div class="bar"><span style="width:${p.percent}%;background:${COLORS[p.name]}"></span></div><strong>${formatExpressionPercent(p.percent).replace('<','&lt;')}</strong></div>`).join('');
+}
+export function expressionSummaryText(s){return [s.statement,s.basis,s.disclaimer].filter(Boolean).join(' ')}
 export class Session{
  constructor(){this.reset()}
- reset(){this.rows=[];this.events=[];this.counts={};this.matchCounts={};this.allRuleCounts={};this.confoundedRuleCounts={};this.suppressedCounts={};this.auCounts={};this.total=0;this.faces=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0;this.maxGap=0}
+ reset(){this.rows=[];this.events=[];this.counts={};this.matchCounts={};this.allRuleCounts={};this.confoundedRuleCounts={};this.suppressedCounts={};this.auCounts={};this.total=0;this.faces=0;this.multipleFaceFrames=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0;this.maxGap=0}
  discontinuity(){this.active.clear();this.last=null;this.segment++}
  observe({time,aus,classification,face,threshold,presentedFrames,frameDelta=.033,faceScore,facesDetected,facesAnalyzed,engine,sourceFrame,hysteresis=0,asymmetry={},rawAUs,evidence,delegate,autoCrop,autoRegion,referenceState}){
    if(!Number.isFinite(time))return;
@@ -120,7 +138,7 @@ export class Session{
    if(last&&(dt<=0||dt>.13)){this.active.clear();this.segment++}
    this.total++;this.sourceFrames+=1+missed;this.minTime=Math.min(this.minTime,time);this.maxTime=Math.max(this.maxTime,time);
    const label=face?classification.name:'No face';
-   this.counts[label]=(this.counts[label]||0)+1;const quality=face?classification.match:'No face';const mk=label+' | '+quality;this.matchCounts[mk]=(this.matchCounts[mk]||0)+1;if(face)this.faces++;
+   this.counts[label]=(this.counts[label]||0)+1;const quality=face?classification.match:'No face';const mk=label+' | '+quality;this.matchCounts[mk]=(this.matchCounts[mk]||0)+1;if(face)this.faces++;if(facesDetected>1)this.multipleFaceFrames++;
    const ruleMatches=face?(classification.allRuleMatches||[]):[];
    for(const name of new Set(ruleMatches.filter(m=>!m.confounded).map(m=>m.name)))this.allRuleCounts[name]=(this.allRuleCounts[name]||0)+1;
    for(const name of new Set(ruleMatches.filter(m=>m.confounded).map(m=>m.name)))this.confoundedRuleCounts[name]=(this.confoundedRuleCounts[name]||0)+1;
@@ -144,6 +162,6 @@ export class Session{
    }
    this.last={time,presentedFrames,face:true,above:Object.keys(aus).map(Number).filter(id=>aus[id]>=thresholdFor(threshold,id))};
  }
- report(){return {version:'0.3.4',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,coverage:coverageStats(this.total,this.skipped,this.maxGap),duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},matchCounts:{...this.matchCounts},allRuleCounts:{...this.allRuleCounts},confoundedRuleCounts:{...this.confoundedRuleCounts},suppressedCounts:{...this.suppressedCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
+ report(){return {version:'0.3.5',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,coverage:coverageStats(this.total,this.skipped,this.maxGap),duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},expressionSummary:summarizeExpressions(this.counts,this.total,this.faces,this.multipleFaceFrames),matchCounts:{...this.matchCounts},allRuleCounts:{...this.allRuleCounts},confoundedRuleCounts:{...this.confoundedRuleCounts},suppressedCounts:{...this.suppressedCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
 }
 export const fmt=t=>{if(!Number.isFinite(t))return '—';const ms=Math.round(t*1000),s=Math.floor(ms/1000),m=Math.floor(s/60);return `${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${String(ms%1000).padStart(3,'0')}`};

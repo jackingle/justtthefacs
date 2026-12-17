@@ -42,6 +42,10 @@ for(let i=0;i<50&&elements.get('frameCount').textContent!=='12';i++)await new Pr
 assert.equal(elements.get('frameCount').textContent,'12');assert.equal(elements.get('multiCount').textContent,'12');
 assert.match(elements.get('coverage').textContent,/100.0%/);assert.match(elements.get('frames').innerHTML,/Anger/);
 assert.equal(elements.get('exportJson').disabled,false);
+assert.match(elements.get('expressionStatement').textContent,/Anger \(100%\)/);
+assert.match(elements.get('expressionBasis').textContent,/12 of 12 analyzed frames.*100%/);
+assert.match(elements.get('expressionDisclaimer').textContent,/visible facial-expression patterns/);
+assert.match(elements.get('expressionDistribution').innerHTML,/width:100%/);
 elements.get('baseline').onclick();assert.match(elements.get('calStatus').textContent,/12 source frames/);
 assert.ok(requests.every(r=>r.options.headers['X-JTF-Token']==='local-test-token'));
 assert.equal(requests.filter(r=>r.url.includes('/deep?')).length,1);
@@ -52,6 +56,7 @@ elements.get('preset').value='.15';elements.get('preset').onchange();assert.equa
 assert.match(elements.get('eventPageInfo').textContent,/No matching events/);
 const live=new Blob([JSON.stringify({mode:'live',engine:'MediaPipe proxies',videoInfo:{frameDelta:1/24},coverage:{expected:24},frames:rows.map(r=>({time:r.time,label:'Unclassified',aus:{24:.8,45:.01}}))})]);elements.get('importJson').files=[live];await elements.get('importJson').onchange();
 assert.match(elements.get('coverage').textContent,/50.0%.*Imported live/);
+assert.match(elements.get('expressionStatement').textContent,/Anger \(100%\)/);
 assert.match(elements.get('frames').innerHTML,/Anger/);assert.equal(elements.get('baseline').disabled,true);
 assert.equal(requests.length,count);
 console.log('PASS: mocked deep controller upload, recovery, summary, coverage, baseline and export enabling.');
