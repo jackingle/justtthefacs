@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Just the FACS",
-  "version": "0.2.0",
-  "description": "Local research facial action unit review with optional Py-Feat v2 companion and MediaPipe fallback.",
+  "version": "0.3.0",
+  "description": "Live facial movement review and local frame-by-frame Py-Feat research analysis.",
   "permissions": [
     "activeTab",
     "scripting"

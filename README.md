@@ -1,96 +1,104 @@
-# Just the FACS — v0.2.0 (Py-Feat v2 research preview)
+# Just the FACS — v0.3.0 research preview
 
-Just the FACS is an unpacked Manifest V3 extension for Chrome and Microsoft Edge. It reviews facial **movement patterns**, using Py-Feat v2's dedicated AU scoring model through an authenticated local Python companion, or the existing bundled MediaPipe engine as an explicit fallback. Both use a heuristic subset of published expression-related AU pattern rules. It does not identify a person's actual internal emotion, intentions, honesty, or mental state. It is not a certified FACS or genuine EMFACS implementation.
+An unpacked Chrome / Microsoft Edge Manifest V3 extension for **visible facial movement review**. Live mode uses bundled MediaPipe by default; Deep Analysis uses Py-Feat v2 through an authenticated local Python companion.
 
-## Install (Windows, macOS or Linux)
-1. Extract the ZIP into a folder you can keep (e.g. Documents/Just the FACS). Do not select the ZIP itself.
-2. In Chrome, go to `chrome://extensions`. In Edge, go to `edge://extensions`.
-3. Turn on **Developer mode**.
-4. Choose **Load unpacked** and select the extracted **Just the FACS** folder containing manifest.json (not its parent).
-5. Pin the extension from the browser's Extensions menu.
-6. Open a YouTube video or another normal web page with an HTML5 video. Click the extension and select **Start live overlay**.
-7. If capture is blocked or no video is detected, choose **Open local video lab** and open a local MP4 or WebM. This is also the way to use it with sensitive footage without uploading it.
+The expression names denote **heuristic visible configurations**, not a person's real feelings, intentions or deception. Neither model provides certified FACS intensity grades or validated microexpression/EMFACS coding. Use only for authorized, nonconsequential research. Py-Feat v2 model weights are not distributed; review the [model terms](https://huggingface.co/py-feat/face_multitask_v2), which restrict use to noncommercial research.
 
-This package has not been submitted to either browser store. The default engine is Py-Feat v2. Start the local research companion, then in the overlay's settings paste the session token and click **Connect engine**. If you prefer the original standalone browser model, select MediaPipe and click **Connect engine**; no Python is required for that mode.
+## Install the extension
 
-## Py-Feat v2 companion (Windows)
+1. Download/extract the v0.3 branch ZIP. Open the folder containing `manifest.json`; Windows sometimes extracts into another folder of the same name.
+2. Open `chrome://extensions` or `edge://extensions`. Enable Developer mode, choose **Load unpacked**, and select that folder. Keep the previous installation separate if desired.
+3. Pin Just the FACS. Choose **Start live overlay** on a regular YouTube watch page or **Open live video lab** for your own MP4/WebM.
+4. Live mode starts MediaPipe automatically and needs no Python. The gear menu can explicitly switch to experimental live Py-Feat when the companion is connected, and allows cropping to a chosen region.
+5. Choose **Deep Analysis · local video** in the popup or **Deep ↗** in the overlay to analyze local video source frames independently of playback. YouTube streams are not silently downloaded or recorded. Deep Analysis needs a video file you are authorized to review.
 
-The Py-Feat v2 checkpoint is restricted to noncommercial research. Read the model terms first: https://huggingface.co/py-feat/face_multitask_v2. The checkpoint is **not** bundled or redistributed. Use only with lawful, authorized video and in accordance with the model terms. Do not use it to infer emotional state or make consequential decisions about someone.
+## Windows companion setup
 
-1. Install Python 3.12 and FFmpeg (full **shared-library** build; add its DLL/bin directory to PATH). TorchCodec requires FFmpeg shared libraries; verify `ffmpeg -version` and `ffprobe -version` in a fresh terminal.
-2. Open PowerShell in the extracted repository folder and run:
+### One-click setup
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0 torchvision==0.26.0 torchcodec==0.11.0
-.\.venv\Scripts\python.exe -m pip install -r research/requirements.txt
-.\.venv\Scripts\python.exe research/server.py --research-use
-```
+In the extracted folder containing `manifest.json`, double-click **setup.bat** (or run `.\setup.bat` from PowerShell). It installs uv if needed, creates/reuses a Python 3.12 virtual environment, installs the pinned CPU dependencies, downloads/checksums the FFmpeg 8.1 full-shared build, and tests imports. Python's required DLL directory is registered automatically at runtime. The setup is per-user; it does not require system-wide Python or a persistent execution-policy change.
 
-3. Wait for the local companion to print its session token (initial launch downloads model files). Keep that terminal open. Enter the token in the extension settings and connect. The token is held only in memory, and frames are sent only to `127.0.0.1:8765`. Identity recognition is disabled.
-4. Start the YouTube overlay or local video lab. For high temporal coverage use offline analysis rather than ordinary playback. CPU pilot performance was about 1.8 source frames per second (854×480, four CPU threads). Performance depends on hardware. Even 0.25× playback of 24 fps footage can exceed this. The companion doesn't guarantee real-time video analysis.
-5. Stop the server with Ctrl+C. If port 8765 is in use, stop the other service rather than exposing the endpoint to the network.
+After setup, double-click **start.bat**; review the model terms, enter YES only if your use is permitted, and keep the terminal open. Copy the printed token into Deep Analysis or live Py-Feat settings. Initial launch may download authorized model weights. The companion binds to 127.0.0.1:8765 only.
 
-For macOS and Linux, create a Python 3.12 virtual environment, install compatible PyTorch/TorchVision/TorchCodec builds using their platform instructions, install `research/requirements.txt`, and run `python research/server.py --research-use`. The CPU package versions above were tested in Linux; the Windows installation and extension integration still require a smoke test.
+### Already installed v0.2?
 
-### Offline source-frame analysis
-
-The following command analyzes every decoded frame from a constant-frame-rate MP4, retaining its source frame number, timestamp and all 20 model AU scores:
+Do not reinstall PyTorch if the previous virtual environment and full-shared FFmpeg already work. Either place the new extension in a folder where the existing `.venv` is located in the same folder or its parent, or point the v0.3 launcher to the existing environment explicitly:
 
 ```powershell
-.\.venv\Scripts\python.exe research/benchmark.py "video.mp4" "results.csv" --research-use --every 1
+.\start.bat -PythonPath "C:\path\to\old\.venv\Scripts\python.exe"
 ```
 
-For a quick pilot use `--every 24 --window 99.5:100.5`. Keep the resulting private CSV out of public Git. The benchmark estimates timestamps from constant source FPS; it is not intended for variable-frame-rate video. Use `--weights path/to/authorized/v28.safetensors` with either script to use an authorized existing checkpoint.
+If FFmpeg was installed to a different folder, set the path to the directory that contains `avcodec-*.dll` and `ffprobe.exe` before running the launcher:
 
-## Three modes
-- **Live:** Large colored expression-pattern label; FACS proxies as a smaller footnote; rule match or partial match; alternative pattern names; media timestamp and blink/jaw confound notes. The two-frame display stabilizer defaults to on; raw analyzed frames are still recorded.
-- **Inspect:** Pause, seek, adjust playback speed, approximate previous/next frame (using observed video frame intervals), explicitly analyze the paused frame, review proxy scores, click event timestamps. Frame seeks are approximate; HTML5 seeking and variable-rate video can land on a nearby frame.
-- **Report:** Count sampled frames and pattern matches, summarize observed AU proxies and detected brief candidates, click event peaks, export frame CSV, movement-event CSV, JSON, or standalone HTML. Open the HTML report in a browser and Print → Save as PDF.
-- **Settings:** Adjust activation threshold (lower = more sensitive), turn the two-sample stabilizer on/off, show/hide the FACS footnote. Drag the overlay by its title or switch corners using the arrow. Click × or use the popup to remove it.
-
-## What the labels mean
-Py-Feat v2 provides 20 learned AU presence scores (including AU23 and AU24); they are not FACS intensity grades. MediaPipe outputs 52 blendshape coefficients, which are mapped to approximate AU-like movement scores. Do not directly compare the meaning of the two models' numeric scores. The default 0.42 threshold is retained for testing, not calibrated for Py-Feat or microexpression detection. Both engines use the same experimental pattern rules, not official EMFACS. The updated rules flag exact ties as ambiguous and jaw-only surprise matches as jaw-confounded.
-
-- **Rule match** means the observed proxies crossed the threshold for one of the implemented rules. It is not a statistical confidence score and does not prove an emotion.
-- **Partial match** means several required proxies crossed threshold but a full rule did not.
-- **Unclassified** means the pattern was ambiguous or poorly supported; no reliable classification is forced. A low-specificity isolated component may be noted separately.
-- Labels like “Anger” and “Surprise” mean visible expression category only. Jaw movement during speech, blinking, head pose, camera quality, compression, lighting, individual differences and model bias can all affect output.
-- “Brief movement candidate” is an onset/offset bracket of an AU-like movement (excluding blinks) with at least two above-threshold samples, an upper duration bound ≤500 ms and adjacent sample gaps ≤100 ms. This is only a motion candidate, not a verified microexpression. The reported duration is bounded by sampled times, not sub-frame measurement. Seek jumps or long gaps break event tracking.
-- A recording is only as complete as the frames captured and processed. Single-frame analysis and fast real-time playback may miss short movements. Use 0.25× speed when possible. Review at higher source FPS / resolution for research. No audio analysis or speech transcript is included. 
-- Py-Feat selects the largest detected face per frame, which can be someone other than the intended subject. MediaPipe requests one face. There is no reliable person identity tracking or manual face selection. Do not interpret data across a change of subject.
-- Counts are sampled frames, not emotional time or prevalence. Repeated playback can record the same media time in separate segments. Per-session retention is capped (latest 24,000 frame rows, 3,000 completed events); aggregate counts retain the full session. Exports include the activation threshold for each frame.
-
-## Privacy and permissions
-The extension activates only when clicked. It requests activeTab and scripting, not permanent website host permissions, webcam, microphone, or background recording. MediaPipe frames are processed inside the extension; Py-Feat frames are transferred to the local Python companion over authenticated loopback HTTP. Neither mode uploads video to the internet. Initial model installation requires internet access, and Py-Feat downloads weights directly to the local model cache. No frame storage, analytics or remote inference. Results live in memory until exported or the tab/overlay is closed. On web pages, frames are sent locally from the content script to the extension iframe using transferable ImageBitmaps. Because the website controls playback and DOM, this is not a tamper-proof forensic tool.
-
-The first release cannot capture all video players. Cross-origin, DRM or other restricted videos may block frame capture, and some sites may block or hide the overlay (including certain native fullscreen implementations). Use the local video lab where you have a lawful video copy. Browser performance and source frame rate can affect sampling. It is intended for consensual or authorized research, not consequential decisions about people.
-
-## Validation status
-Pure JavaScript tests cover AU proxies, pattern rules, ambiguity and jaw-confound handling, candidate timings, duplicates, and discontinuities. Python Py-Feat inference was tested on 211 sampled source frames of a 24 fps video, returning 20 AU scores for each frame. This is a pilot, not a ground-truth accuracy validation. No new datasets or privately supplied video/exports are distributed. Browser end-to-end integration still requires the smoke test below.
-
-### Smoke-test checklist
-- Load unpacked and check for an error-free extension card.
-- Open local lab and load a video with a visible face. Connect the engine. Confirm Py-Feat v2 ready → local analysis, AU values and increasing frame count.
-- Pause, step, seek, change speed and switch modes. Verify timestamps and report count.
-- Export CSV and JSON; file downloads should contain actual frame samples.
-- Open a normal YouTube watch page, start the overlay, play a video and confirm it reports analyzed media timestamps. Try 0.25× playback, move overlay, and click ×.
-- If a page cannot provide frames, use the local lab. If the model fails, check extension errors and the DevTools console, then report the error and browser version.
-
-## Source / research references
-- Py-Feat v2 model and usage terms: https://huggingface.co/py-feat/face_multitask_v2
-- Py-Feat documentation: https://py-feat.org/
-- Google MediaPipe Face Landmarker: https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js
-- FACS expression mapping reference: https://pmc.ncbi.nlm.nih.gov/articles/PMC7264164/ (Table 3)
-- Facial expression interpretation limitations: https://doi.org/10.1177/1529100619832930
-- Source package: @mediapipe/tasks-vision 0.10.22-rc.20250304. Bundled WASM and JS, Apache 2.0.
-- Face Landmarker float16 model version 1: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
-- Third-party license: vendor/LICENSE.txt. MediaPipe package documentation: vendor/MEDIAPIPE-README.md.
-
-## Developer tests
-With Node 18 or later, run:
-```sh
-node tests/analysis.test.mjs
+```powershell
+$env:JTF_FFMPEG_BIN = "C:\path\to\ffmpeg\bin"
+.\start.bat
 ```
-The extension itself needs no build step: all browser assets are bundled.
+
+The default directory is `%LOCALAPPDATA%\JustTheFACS\ffmpeg\ffmpeg-8.1-full_build-shared\bin`. The same path used during the v0.2 Windows troubleshooting is recognized automatically.
+
+### NVIDIA GPU acceleration (optional)
+
+With a compatible NVIDIA GPU and up-to-date driver supporting CUDA 13.0, run:
+
+```powershell
+.\setup.bat -Cuda
+.\start.bat -Device cuda
+```
+
+This switches the chosen environment to PyTorch 2.11.0 + CUDA 13.0, TorchVision 0.26.0 + CUDA 13.0, and TorchCodec 0.13.0 + CUDA 13.0 (the 0.11 Windows CUDA wheel is unavailable). It requires a large download. CPU is the default setup; NVIDIA CUDA is optional, not a requirement or guarantee of real-time analysis. `start.bat -Device auto` is the default and selects CUDA if usable, otherwise CPU. Use `start.bat -Device cpu -Threads 4` to explicitly select CPU. AMD and Intel GPU backends are not implemented. The CUDA path has not been exercised on NVIDIA hardware in this build environment; verify the setup's import and CUDA smoke tests before relying on it.
+
+### macOS / Linux (manual)
+
+Use Python 3.12 and a platform-compatible FFmpeg installation with shared libraries. Install pinned compatible PyTorch, TorchVision and TorchCodec builds per their platform documentation, then install `research/requirements.txt` and run `python research/server.py --research-use --device auto` from the environment. On Linux CPU, the tested versions were torch 2.11.0+cpu, torchvision 0.26.0+cpu, torchcodec 0.11.0+cpu and py-feat 2.1.5. No remote Python server is needed.
+
+## Deep Analysis workflow
+
+- Open a local MP4/MOV/WebM up to 512 MB. For rotated videos, re-encode an upright copy first. Choose a segment or the entire video (at most 24,000 frames per job). The browser's preview needs a supported codec.
+- Pause on a representative frame, draw the **target face region** or adjust its coordinates, leaving space for movement. The Py-Feat adapter filters RetinaFace detections to the largest candidate **before** multitask inference. It reports all detections within the analysis region and whether a face was analyzed. The crop is fixed spatially; it does not track identity, and may miss a moving subject or switch subjects. Review the multi-face warning and choose a sufficiently large but focused region.
+- Choose maximum input dimension (480, 640 or 960) and batch size (1–16); default 640 and 8. A smaller face region/size reduces processing work but can lose detail, so visually inspect it. The companion probes timestamps and uses FFmpeg sequential decoded frames in passthrough mode, not HTML video seeks or playback sampling.
+- Click Start deep scan. Progress shows the actual processed/source frame count and rough speed/ETA. Work proceeds independently of playback; you may pause or review the video. Cancel after the current batch. Scan results remain in companion memory until replaced, forgotten, or the server stops; a reconnect with the same token can recover them. The uploaded file is a temporary local copy and is normally deleted after completion, cancellation, or failure. A force-killed process may leave an OS temporary file.
+- Review frame indexes, timestamps, visible AU scores, pattern match quality, onset/apex/offset and duration bounds. Click a row or event to seek the same locally selected video; media element seeks are approximate, but scan timestamps are the decoded source timestamps, not playback seeks.
+- Edit each AU threshold to reclassify existing scores without re-running the model. Default .42 is retained for comparison only. The **optional subject baseline** is an explicitly chosen interval of at least 10 face frames; the median, median absolute deviation (MAD) and minimum rise define a conservative effective threshold, max(manual threshold, median + max(margin, 3×MAD)). Values above 1 effectively disable that AU. Do not assume the baseline is neutral or the same person unless you verify it yourself.
+- Exports include frame CSV (all 20 raw AU scores, per-AU thresholds, baseline deltas), JSON (raw results, source metadata, coverage, calibration, events) and events CSV/standalone HTML. Print the HTML report to PDF. Calibration never changes raw inference scores. Thresholds and hysteresis are exploratory and require ground-truth validation against certified FACS coding.
+
+## Temporal events and coverage
+
+A short movement candidate requires a bounded onset/offset across contiguous samples, at least two activated/continuing samples, upper duration bound ≤500 ms and gaps ≤100 ms. Deep Analysis can apply a separate lower release threshold (hysteresis) to avoid noise-induced breaks. AU43 (eye closure) and AU45 (blink) are excluded from brief candidates. Movements at the start/end of a scan or interrupted by missing faces may be unbounded and not counted. Rapid-candidate totals are not evidence of concealed emotion or deception.
+
+Deep coverage counts actual decoded frames vs selected source frames. Variable frame rate is supported if FFprobe supplies strictly increasing presentation timestamps; invalid timestamps are rejected instead of guessed. A partial failure/cancel is labeled. Live coverage is approximate (repeated playback and seeks can affect counts); the overlay and report warn below 95% or if any within-segment gap exceeds 100 ms. Even complete video-frame coverage cannot prove a microexpression or guarantee sufficient frame rate. If the model fails to find the target, coverage of detected faces is separately reported. No claim about a person's emotional state is justified by an AU score.
+
+## Offline CLI
+
+The companion Deep Analysis mode is preferred for a timestamp-accurate full-source scan. The v0.2 pilot benchmark remains available for constant-frame-rate MP4s, for example:
+
+```powershell
+.\.venv\Scripts\python.exe research/benchmark.py "video.mp4" "results.csv" --research-use --every 24 --window 70:72 --device auto
+```
+
+It samples exact source frame indexes under the constant frame-rate assumption and uses the same single-face adapter. Use a full-source deep scan rather than the pilot for temporal movement analysis.
+
+## Privacy and limitations
+
+- Extension starts on demand; `activeTab`, `scripting` and local companion host permission only. Video frames and files never go to an internet inference service; model installation can download licensed weights.
+- The companion accepts an ephemeral token, checks loopback Host and extension Origin, restricts deep-file decoding to local MP4/MOV/Matroska/WebM demuxers, limits request sizes and uses one model job at a time. Do not expose it to the network. Close it when finished; the token is not persisted by the extension.
+- No facial identity model, recognition, audio analysis, truthfulness assessment, or consequential decision use. Browser capture may be restricted by protected content or site behavior.
+- Live capture remains opportunistic; Deep Analysis is offline and not a live YouTube recorder. Larger inputs, multiple faces at detection time and hardware affect speed. No real-time throughput promise.
+
+## Validation and smoke test
+
+- Run `node --test tests/*.test.mjs` for pattern/coverage/calibration/temporal regression tests.
+- Run `python -m unittest discover -s research -p 'test_*.py'` for exact decode/crop and pre-inference selection checks (requires Python, NumPy and FFmpeg).
+- Linux CPU model and loopback API were exercised on 12 consecutive frames of a local source video with a face-region crop, including auth rejection, ROI validation, pagination and cleanup. The actual browser integration, Windows setup scripts, and CUDA inference require user smoke testing.
+- Load v0.3 in Chrome or Edge and start Live overlay: confirm MediaPipe begins automatically; check settings, pause/seek, frame reports and coverage warnings. Open Deep Analysis, start companion, connect token, choose a local video, draw target region, scan approximately 1–2 seconds initially. Verify selected frame count, all AU scores, calibration/reclassification and exports before scanning the entire video.
+
+## References
+
+- [Py-Feat](https://py-feat.org/) and [Py-Feat v2 research model](https://huggingface.co/py-feat/face_multitask_v2)
+- [PyTorch CPU/CUDA wheel indexes](https://download.pytorch.org/whl/) and [TorchCodec compatibility](https://github.com/meta-pytorch/torchcodec)
+- [FFmpeg 8.1 shared WinGet manifest and SHA256](https://github.com/microsoft/winget-pkgs/blob/master/manifests/g/Gyan/FFmpeg/Shared/8.1/Gyan.FFmpeg.Shared.installer.yaml)
+- [TorchCodec Windows DLL loader issue](https://github.com/meta-pytorch/torchcodec/issues/1014)
+- [Google MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js)
+- [FACS expression-pattern reference](https://pmc.ncbi.nlm.nih.gov/articles/PMC7264164/) (Table 3)
+- [Limits of inferring emotion from facial movement](https://doi.org/10.1177/1529100619832930)
+- Bundled MediaPipe package @mediapipe/tasks-vision 0.10.22-rc.20250304 and Face Landmarker model v1, with license in `vendor/LICENSE.txt`.

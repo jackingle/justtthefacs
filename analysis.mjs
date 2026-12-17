@@ -1,3 +1,4 @@
+import {thresholdFor,coverageStats} from './calibration.mjs';
 // Py-Feat AU presence scores or MediaPipe blendshape proxies; neither is certified FACS measurement.
 // Rule patterns are a conservative subset of published FACS Investigator's Guide mappings.
 export const COLORS={Anger:'#ff7876',Fear:'#c4a8ff',Surprise:'#ffd16e',Sadness:'#86b7ff',Happiness:'#b8f56a',Disgust:'#a6d879',Contempt:'#f3a16c',Unclassified:'#b8c7c0',Ambiguous:'#b8c7c0'};
@@ -24,11 +25,11 @@ export function classify(aus,asymmetry={},threshold=.42){
  for(const rule of RULES){
    let best=null;
    for(const pattern of rule.patterns){
-     const hits=pattern.filter(id=>(aus[id]||0)>=threshold);
+     const hits=pattern.filter(id=>(aus[id]||0)>=thresholdFor(threshold,id));
      const coverage=hits.length/pattern.length;const avg=hits.reduce((sum,id)=>sum+aus[id],0)/Math.max(1,hits.length);
      if(rule.unilateral&&(asymmetry[14]||0)<.28)continue;
      // For low-specificity single AUs we require additional evidence to give a rule match.
-     const weakSingle=pattern.length===1&&((rule.name==='Happiness'&&(aus[6]||0)<threshold)||(rule.name==='Disgust'&&(aus[9]||0)<Math.max(.65,threshold))||(rule.name==='Contempt'&&((asymmetry[14]||0)<.5||(aus[14]||0)<.65)));
+     const weakSingle=pattern.length===1&&((rule.name==='Happiness'&&(aus[6]||0)<thresholdFor(threshold,6))||(rule.name==='Disgust'&&(aus[9]||0)<Math.max(.65,thresholdFor(threshold,9)))||(rule.name==='Contempt'&&((asymmetry[14]||0)<.5||(aus[14]||0)<.65)));
      const exact=coverage===1&&!weakSingle;
      const rank=(exact?2:hits.length>=2?1:0)+coverage*.65+avg*.35+(hits.length-1)*.09;
      const cand={name:rule.name,pattern,hits,coverage,exact,rank,quality:exact?'Rule match':hits.length>=2?'Partial match':'Weak component'};
@@ -43,31 +44,31 @@ export function classify(aus,asymmetry={},threshold=.42){
  const tied=meaningful&&alternatives.some(x=>Math.abs(x.rank-best.rank)<1e-9);
  const speechConfound=(aus[26]||0)>.34;
  // Jaw opening is not proof of speech. Flag surprise matches that depend on the jaw without upper-lid support.
- const jawConfounded=meaningful&&best.exact&&best.name==='Surprise'&&best.pattern.includes(26)&&(aus[5]||0)<threshold;
- return {name:tied?'Ambiguous':jawConfounded?'Unclassified':meaningful?best.name:'Unclassified',match:tied?'Ambiguous match':jawConfounded?'Jaw-confounded match':meaningful?best.quality:'No reliable pattern',best:best||null,alternatives:tied?[best,...alternatives]:alternatives,ranked,speechConfound,blink:(aus[45]||0)>.6,eyeClosed:(aus[43]||0)>=threshold};
+ const jawConfounded=meaningful&&best.exact&&best.name==='Surprise'&&best.pattern.includes(26)&&(aus[5]||0)<thresholdFor(threshold,5);
+ return {name:tied?'Ambiguous':jawConfounded?'Unclassified':meaningful?best.name:'Unclassified',match:tied?'Ambiguous match':jawConfounded?'Jaw-confounded match':meaningful?best.quality:'No reliable pattern',best:best||null,alternatives:tied?[best,...alternatives]:alternatives,ranked,speechConfound,blink:(aus[45]||0)>.6,eyeClosed:(aus[43]||0)>=thresholdFor(threshold,43)};
 }
 export class Session{
  constructor(){this.reset()}
- reset(){this.rows=[];this.events=[];this.counts={};this.matchCounts={};this.auCounts={};this.total=0;this.faces=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0}
+ reset(){this.rows=[];this.events=[];this.counts={};this.matchCounts={};this.auCounts={};this.total=0;this.faces=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0;this.maxGap=0}
  discontinuity(){this.active.clear();this.last=null;this.segment++}
- observe({time,aus,classification,face,threshold,presentedFrames,frameDelta=.033,faceScore,facesDetected,engine}){
+ observe({time,aus,classification,face,threshold,presentedFrames,frameDelta=.033,faceScore,facesDetected,facesAnalyzed,engine,sourceFrame,hysteresis=0}){
    if(!Number.isFinite(time))return;
    if(this.last&&Math.abs(time-this.last.time)<.001){this.duplicates++;return}
    const dt=this.last?time-this.last.time:0;const last=this.last;
    const sourceDiff=Number.isFinite(presentedFrames)&&Number.isFinite(last?.presentedFrames)?presentedFrames-last.presentedFrames:null;
    const missed=sourceDiff!==null&&sourceDiff>0?Math.max(0,sourceDiff-1):dt>0&&frameDelta>0?Math.max(0,Math.round(dt/frameDelta)-1):0;
-   if(dt>0)this.skipped+=missed;
+   if(dt>0){this.skipped+=missed;this.maxGap=Math.max(this.maxGap,dt)}
    if(last&&(dt<=0||dt>.13)){this.active.clear();this.segment++}
    this.total++;this.sourceFrames+=1+missed;this.minTime=Math.min(this.minTime,time);this.maxTime=Math.max(this.maxTime,time);
    const label=face?classification.name:'No face';
    this.counts[label]=(this.counts[label]||0)+1;const quality=face?classification.match:'No face';const mk=label+' | '+quality;this.matchCounts[mk]=(this.matchCounts[mk]||0)+1;if(face)this.faces++;
    if(this.rows.length>=24000){this.rows.shift();this.truncated++}
-   this.rows.push({time,segment:this.segment,label,threshold,engine,faceScore,facesDetected,match:face?classification.match:'No face',aus:face?{...aus}:{},blink:classification?.blink||false,eyeClosed:classification?.eyeClosed||false,speechConfound:classification?.speechConfound||false});
+   this.rows.push({time,segment:this.segment,label,threshold,engine,faceScore,facesDetected,facesAnalyzed,sourceFrame,match:face?classification.match:'No face',aus:face?{...aus}:{},blink:classification?.blink||false,eyeClosed:classification?.eyeClosed||false,speechConfound:classification?.speechConfound||false});
    if(!face){this.active.clear();this.last={time,presentedFrames,face:false};return}
    for(const id of Object.keys(AU_NAMES).map(Number)){
-     const val=aus[id]||0;const above=val>=threshold;
-     if(above)this.auCounts[id]=(this.auCounts[id]||0)+1;
-     const e=this.active.get(id);
+     const val=aus[id]||0;const activation=thresholdFor(threshold,id);const e=this.active.get(id);
+     if(val>=activation)this.auCounts[id]=(this.auCounts[id]||0)+1;
+     const above=val>=Math.max(0,activation-(e?hysteresis:0));
      if(above){
        if(e){e.samples++;e.last=time;e.maxGap=Math.max(e.maxGap,dt);if(val>e.peak){e.peak=val;e.apex=time}}
        else if(last&&last.face&&dt>0&&dt<=.10&&!last.above?.includes(id))this.active.set(id,{id,before:last.time,onset:time,last:time,apex:time,peak:val,samples:1,maxGap:dt,segment:this.segment});
@@ -77,8 +78,8 @@ export class Session{
        if(this.events.length>=3000){this.events.shift();this.truncatedEvents++}this.events.push(event);
      }
    }
-   this.last={time,presentedFrames,face:true,above:Object.keys(aus).map(Number).filter(id=>aus[id]>=threshold)};
+   this.last={time,presentedFrames,face:true,above:Object.keys(aus).map(Number).filter(id=>aus[id]>=thresholdFor(threshold,id))};
  }
- report(){return {version:'0.2.0',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},matchCounts:{...this.matchCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
+ report(){return {version:'0.3.0',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,coverage:coverageStats(this.total,this.skipped,this.maxGap),duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},matchCounts:{...this.matchCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
 }
 export const fmt=t=>{if(!Number.isFinite(t))return '—';const ms=Math.round(t*1000),s=Math.floor(ms/1000),m=Math.floor(s/60);return `${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${String(ms%1000).padStart(3,'0')}`};

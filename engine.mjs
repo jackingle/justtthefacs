@@ -1,8 +1,8 @@
 import {classify} from './analysis.mjs';
 const ENDPOINT='http://127.0.0.1:8765';
 export class Engine{
- constructor(){this.kind='pyfeat';this.impl=null;this.token='';this.modelId=''}
- async load(kind='pyfeat',token=''){
+ constructor(){this.kind='mediapipe';this.impl=null;this.token='';this.modelId=''}
+ async load(kind='mediapipe',token=''){
   this.kind=kind;this.impl=null;this.token=token.trim();
   if(kind==='mediapipe'){
    const {MediaPipeEngine}=await import('./mediapipe-engine.mjs');
@@ -25,6 +25,6 @@ export class Engine{
   const r=await res.json();
   const aus=Object.fromEntries(Object.entries(r.aus||{}).filter(([k,v])=>/^\d+$/.test(k)&&Number.isFinite(v)&&v>=0&&v<=1));
   const classification=r.face?classify(aus,{},threshold):{name:'Unclassified',match:'No face',ranked:[],alternatives:[]};
-  return {face:!!r.face,aus,classification,asymmetry:{},faceScore:r.faceScore,facesDetected:r.facesDetected,elapsed:performance.now()-start,modelElapsed:r.elapsed,engine:r.engine,kind:'pyfeat'};
+  return {face:!!r.face,aus,classification,asymmetry:{},faceScore:r.faceScore,facesDetected:r.facesDetected,facesAnalyzed:r.facesAnalyzed,elapsed:performance.now()-start,modelElapsed:r.elapsed,engine:r.engine,kind:'pyfeat'};
  }
 }

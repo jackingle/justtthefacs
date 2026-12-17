@@ -17,7 +17,7 @@ def main():
     p.add_argument("--window", action="append", default=[], help="Additional dense interval, start:end seconds")
     p.add_argument("--batch", type=int, default=8)
     p.add_argument("--threads", type=int, default=4)
-    p.add_argument("--device", default="cpu")
+    p.add_argument("--device", choices=("auto","cpu","cuda"), default="auto")
     args=p.parse_args()
     if not args.research_use: p.error("Review noncommercial research-use terms and pass --research-use if authorized.")
     if args.every<1 or args.batch<1: p.error("every and batch must be positive")

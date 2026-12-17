@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {defaultProfile,baselineProfile,coverageStats,thresholdFor,DEEP_AUS} from '../calibration.mjs';
+import {classify,Session} from '../analysis.mjs';
+import {roiPixels,validRegion} from '../region.mjs';
+const p=defaultProfile();assert.equal(Object.keys(p).length,20);assert.equal(thresholdFor(p,4),.42);
+p[4]=.2;p[7]=.3;
+assert.equal(classify({4:.25,7:.35},{},p).name,'Anger');
+assert.equal(classify({4:.25,7:.35},{},.42).name,'Unclassified');
+assert.equal(classify({43:.43},{},p).eyeClosed,true);
+const rows=Array.from({length:12},(_,i)=>({time:i/24,face:true,facesDetected:1,aus:Object.fromEntries(DEEP_AUS.map(id=>[id,id===24?.7:.17]))}));
+const base=baselineProfile(rows,0,1,p,.1);assert.equal(base.profile[24],.8);assert.equal(base.profile[4],.27);assert.equal(base.stats[24].median,.7);
+assert.throws(()=>baselineProfile(rows,0,.1,p));
+assert.equal(coverageStats(27,2661,7.4).coverage,27/2688);assert.equal(coverageStats(27,2661,7.4).adequateTemporalCoverage,false);
+assert.equal(coverageStats(12,0,.042,12).adequateTemporalCoverage,true);
+assert.equal(coverageStats(7,0,.042,12).adequateTemporalCoverage,false);
+assert.deepEqual(roiPixels([.25,.1,.5,.8],800,400),[200,40,400,320]);assert.throws(()=>validRegion([.4,.3,.8,.4]));
+const s=new Session();const profile=defaultProfile();profile[24]=.5;
+for(const [i,v] of [.1,.7,.47,.45,.2].entries()){const aus={24:v};s.observe({time:i*.04,sourceFrame:i,presentedFrames:i+1,face:true,aus,classification:classify(aus,{},profile),threshold:profile,hysteresis:.08})}
+assert.equal(s.events.length,1);assert.equal(s.events[0].apex,.04);assert.equal(s.events[0].offset,.16);assert.equal(s.events[0].rapid,true);
+console.log('PASS: AU profile, baseline, coverage, region, temporal hysteresis and classification tests.');
