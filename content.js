@@ -1,4 +1,4 @@
-// Activated only by explicit extension interaction. No video or results are sent to a server.
+// Activated only by explicit extension interaction. No video or results are sent off-device.
 (()=>{
   if(globalThis.__jtfHost){globalThis.__jtfHost.show();return;}
   const origin=chrome.runtime.getURL('').replace(/\/$/,'');
@@ -50,13 +50,14 @@
       if(e!==epoch||!iframe){b.close();busy=false;return}
       post('frame',{bitmap:b,id,epoch:e,time:t,presentedFrames,info:info(),force},[b]);lastError='';
       // Recover if iframe reloads/crashes; never accumulate frames.
-      setTimeout(()=>{if(e===epoch&&id===seq)busy=false},5000);
+      setTimeout(()=>{if(e===epoch&&id===seq)busy=false},30000);
     }catch(err){busy=false;failureTime=Date.now();const msg='Video frame unavailable. Protected or cross-origin video may block capture; try a local file.';if(lastError!==msg){lastError=msg;post('waiting',{message:msg})}}
   }
   function onMessage(e){
     if(!iframe||e.source!==iframe.contentWindow||e.origin!==origin||e.data?.jtf!==1)return;
     const m=e.data;
     if(m.type==='ready'){ready=true;busy=false;state();sendFrame(true)}
+    else if(m.type==='not-ready'){ready=false;busy=false;}
     else if(m.type==='ack'){if(m.epoch===epoch&&m.id===seq)busy=false;}
     else if(m.type==='resize'){panelHeight=Math.min(680,Math.max(100,Number(m.height)||245));position()}
     else if(m.type==='close')destroy();

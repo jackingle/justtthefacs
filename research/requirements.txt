@@ -1,0 +1,2 @@
+# Install CPU/GPU torch, torchvision and torchcodec first; see README.md.
+py-feat==2.1.5

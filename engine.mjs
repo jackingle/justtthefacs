@@ -1,14 +1,30 @@
-import {FaceLandmarker,FilesetResolver} from './vendor/vision_bundle.mjs';
-import {deriveAUs,classify} from './analysis.mjs';
+import {classify} from './analysis.mjs';
+const ENDPOINT='http://127.0.0.1:8765';
 export class Engine{
- async load(){
-  const vision=await FilesetResolver.forVisionTasks(new URL('./vendor/wasm/',import.meta.url).href.replace(/\/$/,''));
-  this.model=await FaceLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:new URL('./models/face_landmarker.task',import.meta.url).href,delegate:'CPU'},runningMode:'IMAGE',outputFaceBlendshapes:true,numFaces:1,minFaceDetectionConfidence:.55,minFacePresenceConfidence:.55});
+ constructor(){this.kind='pyfeat';this.impl=null;this.token='';this.modelId=''}
+ async load(kind='pyfeat',token=''){
+  this.kind=kind;this.impl=null;this.token=token.trim();
+  if(kind==='mediapipe'){
+   const {MediaPipeEngine}=await import('./mediapipe-engine.mjs');
+   this.impl=new MediaPipeEngine();await this.impl.load();this.modelId='MediaPipe Face Landmarker (AU proxies)';return;
+  }
+  if(!this.token)throw Error('Paste the companion session token.');
+  const res=await fetch(ENDPOINT+'/health',{headers:{'X-JTF-Token':this.token},signal:AbortSignal.timeout(5000),cache:'no-store'});
+  if(!res.ok)throw Error('Local companion rejected the connection. Check the token.');
+  const data=await res.json();if(!data.ready)throw Error('Local companion is not ready.');
+  this.modelId=data.engine;this.modelVersion=data.version;
  }
- analyze(image,threshold){
-  if(!this.model)throw Error('Model not initialized');
-  const start=performance.now();const r=this.model.detect(image);const elapsed=performance.now()-start;
-  if(!r.faceBlendshapes?.[0]?.categories?.length)return {face:false,aus:{},classification:{name:'Unclassified',match:'No face',ranked:[],alternatives:[]},elapsed};
-  const {aus,asymmetry}=deriveAUs(r.faceBlendshapes[0].categories);return {face:true,aus,asymmetry,classification:classify(aus,asymmetry,threshold),elapsed};
+ async analyze(image,threshold){
+  if(this.kind==='mediapipe')return {...this.impl.analyze(image,threshold),engine:this.modelId,kind:this.kind};
+  if(!this.modelId)throw Error('Local companion is not connected.');
+  const start=performance.now();
+  const canvas=new OffscreenCanvas(image.width,image.height);canvas.getContext('2d').drawImage(image,0,0);
+  const png=await canvas.convertToBlob({type:'image/png'});
+  const res=await fetch(ENDPOINT+'/analyze',{method:'POST',headers:{'X-JTF-Token':this.token,'Content-Type':'image/png'},body:png,signal:AbortSignal.timeout(25000),cache:'no-store'});
+  if(!res.ok){let msg;try{msg=(await res.json()).error}catch{}throw Error(msg||'Local companion failed ('+res.status+')')}
+  const r=await res.json();
+  const aus=Object.fromEntries(Object.entries(r.aus||{}).filter(([k,v])=>/^\d+$/.test(k)&&Number.isFinite(v)&&v>=0&&v<=1));
+  const classification=r.face?classify(aus,{},threshold):{name:'Unclassified',match:'No face',ranked:[],alternatives:[]};
+  return {face:!!r.face,aus,classification,asymmetry:{},faceScore:r.faceScore,facesDetected:r.facesDetected,elapsed:performance.now()-start,modelElapsed:r.elapsed,engine:r.engine,kind:'pyfeat'};
  }
 }

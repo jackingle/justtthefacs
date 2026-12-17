@@ -2,14 +2,14 @@ import {Engine} from './engine.mjs';
 import {Session,AU_NAMES,COLORS,fmt,classify} from './analysis.mjs';
 const overlay=document.body.dataset.mode==='overlay',panel=document.getElementById('panel');
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-const session=new Session(),engine=new Engine();
+const session=new Session();let engine=new Engine(),connectionVersion=0,overlayBusy=false;
 let threshold=.42,mode='live',settings=false,modelReady=false,modelError=false,busy=false,epoch=0,lastResult=null,lastInfo={time:0,duration:null,paused:true,rate:1,frameDelta:1/30},lastDisplayed=null,stable=true,displayCandidate=null,candidateCount=0,smoothName=null,frameToken=0,localCallback=null,lastMeta=null,videoURL=null;
 let title='Video',parentOrigin=null,lastRenderedReport=0,sessionStarted=Date.now(),lastLiveTime=0,lastRapid=null,pausedByUser=false;
 panel.innerHTML=`<div class="panel-head"><img src="icons/32.png" alt=""><strong class="grip" id="grip">Just the FACS</strong><div class="head-actions"><button id="settingsBtn" title="Settings" aria-label="Settings">⚙</button>${overlay?'<button id="placeBtn" title="Switch overlay corner" aria-label="Switch overlay corner">↔</button><button id="closeBtn" title="Close overlay" aria-label="Close overlay">×</button>':''}</div></div>
-<div class="statusline"><span><i class="statusdot wait" id="statusDot"></i><span id="status">Loading local model…</span></span><span id="perf">—</span></div>
-<div id="settingsBox" class="settings" hidden><label class="settingrow"><span>Activation threshold <b id="sensity">0.42</b></span><input id="sensitivity" type="range" min="0.20" max="0.75" step="0.01" value="0.42" aria-label="Activation threshold (lower is more sensitive)"></label><label class="settingrow">Stabilize display (2 matching frames)<input type="checkbox" id="stableToggle" checked></label><label class="settingrow">Show FACS footnote<input type="checkbox" id="facsToggle" checked></label><div class="tiny">Lower threshold catches smaller movements and more false positives. Model scores are not emotion probabilities.</div></div>
+<div class="statusline"><span><i class="statusdot wait" id="statusDot"></i><span id="status">Connect analysis engine…</span></span><span id="perf">—</span></div>
+<div id="settingsBox" class="settings"><label class="settingrow"><span>Analysis engine</span><select id="engineSelect"><option value="pyfeat">Py-Feat v2 (local companion)</option><option value="mediapipe">MediaPipe (AU proxies)</option></select></label><label id="tokenRow" class="settingrow"><span>Session token</span><input id="engineToken" type="password" autocomplete="off" placeholder="From local companion"></label><button id="connectEngine">Connect engine</button><div class="tiny" id="engineNote">Run the local companion first. No frames leave this device.</div><label class="settingrow"><span>Activation threshold <b id="sensity">0.42</b></span><input id="sensitivity" type="range" min="0.20" max="0.75" step="0.01" value="0.42" aria-label="Activation threshold (lower is more sensitive)"></label><label class="settingrow">Stabilize display (2 matching frames)<input type="checkbox" id="stableToggle" checked></label><label class="settingrow">Show FACS footnote<input type="checkbox" id="facsToggle" checked></label><div class="tiny">Lower threshold catches smaller movements and more false positives. Model scores are not emotion probabilities.</div></div>
 <nav class="tabs" aria-label="Analysis mode"><button class="active" data-mode="live">Live</button><button data-mode="inspect">Inspect</button><button data-mode="report">Report</button></nav>
-<div id="live" class="section"><div class="emotion-top"><span class="emotion-label">EMFACS-style pattern</span><span class="tag weak" id="match">Waiting</span></div><div class="emotion" id="emotion">Ready when you are</div><div id="alternatives" class="alternatives">Play a video to begin.</div><div id="frameStamp" class="tiny tabnums">Analyzed frame —</div><div class="facnote" id="facnote"><strong>FACS proxies</strong> <span id="fac">—</span></div><div id="rapid" class="warning" hidden></div><div id="confounds" class="notice">Visible pattern, not an internal emotion.</div></div>
+<div id="live" class="section"><div class="emotion-top"><span class="emotion-label">EMFACS-style pattern</span><span class="tag weak" id="match">Waiting</span></div><div class="emotion" id="emotion">Ready when you are</div><div id="alternatives" class="alternatives">Play a video to begin.</div><div id="frameStamp" class="tiny tabnums">Analyzed frame —</div><div class="facnote" id="facnote"><strong id="auTitle">FACS action units</strong> <span id="fac">—</span></div><div id="rapid" class="warning" hidden></div><div id="confounds" class="notice">Visible pattern, not an internal emotion.</div></div>
 <div class="section" id="inspect" hidden><h2 class="heading">Current frame <span class="muted tabnums" id="inspectTime">—</span></h2><div class="mini"><strong id="inspectLabel">Waiting</strong><span id="inspectMatch"></span></div><div class="divider"></div><div class="au-grid" id="aus"><span class="tiny">No frame analyzed yet.</span></div><div class="divider"></div><h2 class="heading">Recent movement events</h2><div class="tiny">Select to seek to the peak. Brief events are candidates, not confirmed microexpressions.</div><div id="events" class="eventlist"><span class="tiny">No completed events.</span></div></div>
 <div class="section" id="report" hidden><h2 class="heading">Session summary</h2><div class="stats"><div class="stat"><strong id="frames">0</strong><span>sampled frames</span></div><div class="stat"><strong id="faceFrames">0</strong><span>face frames</span></div><div class="stat"><strong id="rapidCount">0</strong><span>brief candidates</span></div></div><div id="summary" class="summary">Analyze a video to build a report.</div><div class="counts" id="counts"></div><div class="divider"></div><h2 class="heading">Review events</h2><div id="reportEvents" class="eventlist"></div><div class="exports"><button id="csvBtn">Frames CSV</button><button id="eventsBtn">Events CSV</button><button id="jsonBtn">JSON</button><button id="htmlBtn">Report HTML</button><button id="resetBtn">Clear session</button></div><p class="notice">Sampled frames only. Rule matching is experimental; it is not certified FACS, a validated emotion detector, or a truthfulness assessment.</p></div>
 <div class="controls"><button id="toggle" title="Play or pause" aria-label="Play or pause">▶</button><button id="back" title="Previous approximate frame" aria-label="Previous approximate frame">‹|</button><button id="forward" title="Next approximate frame" aria-label="Next approximate frame">|›</button><button id="analyze" title="Analyze current frame" aria-label="Analyze current frame">◎</button><select id="rate" aria-label="Playback speed">${[.25,.5,.75,1,1.25,1.5,2].map(x=>`<option value="${x}" ${x===1?'selected':''}>${x}×</option>`).join('')}</select><span class="time tabnums" id="time">00:00.000</span><input id="seek" class="range" type="range" min="0" max="1" step="0.001" value="0" aria-label="Seek video" disabled></div>`;
@@ -45,16 +45,16 @@ function control(action,value){
  else if(action==='rate')v.playbackRate=value;
  else if(action==='analyze')localFrame(true);
 }
-function process(image,{time,info,frameDelta,presentedFrames,force}){
- const result=engine.analyze(image,threshold);
+async function process(image,{time,info,frameDelta,presentedFrames,force,isCurrent=()=>true}){
+ const generation=connectionVersion;const usedEngine=engine;const usedThreshold=threshold;const result=await usedEngine.analyze(image,usedThreshold);if(generation!==connectionVersion||!isCurrent()||!modelReady||threshold!==usedThreshold)return;
  lastResult={...result,time};if(info)updateInfo(info);
- session.observe({time,face:result.face,aus:result.aus,classification:result.classification,threshold,presentedFrames,frameDelta:frameDelta||lastInfo.frameDelta});
+ session.observe({time,face:result.face,aus:result.aus,classification:result.classification,threshold,presentedFrames,frameDelta:frameDelta||lastInfo.frameDelta,faceScore:result.faceScore,facesDetected:result.facesDetected,engine:result.engine});
  renderFrame(result,time,force);if(mode==='inspect')renderInspect();if(mode==='report')renderReport();return result;
 }
 function renderFrame(r,t,force=false){
  $('frameStamp').textContent='Analyzed frame '+fmt(t);
  if(!r.face){$('emotion').textContent='No face';$('emotion').style.color=COLORS.Unclassified;$('match').textContent='Not detected';$('match').className='tag weak';$('alternatives').textContent='Face tracking is unavailable in this frame.';$('fac').textContent='—';$('rapid').hidden=true;lastDisplayed=null;displayCandidate=null;candidateCount=0;setStatus('Watching video','wait');return}
- setStatus('Local analysis active','');$('perf').textContent=Math.round(r.elapsed||0)+' ms/frame';
+ setStatus((r.kind==='pyfeat'?'Py-Feat v2':'MediaPipe')+' · local analysis','');$('perf').textContent=Math.round(r.elapsed||0)+' ms/frame';
  const c=r.classification;
  if(displayCandidate===c.name)candidateCount++;else{displayCandidate=c.name;candidateCount=1}
  if(!stable||!lastDisplayed||force||candidateCount>=2)lastDisplayed=c;
@@ -62,9 +62,9 @@ function renderFrame(r,t,force=false){
  $('emotion').textContent=d.name;$('emotion').style.color=COLORS[d.name]||COLORS.Unclassified;
  $('match').textContent=d.match+(stale?' · held':'');$('match').className='tag '+(d.match==='Rule match'?'':d.match==='Partial match'?'partial':'weak');
  const alts=d.alternatives?.map(a=>a.name)||[];
- $('alternatives').textContent=stale?'Stabilized display · current frame differs':alts.length?'Also matches: '+alts.join(' / '):d.name==='Unclassified'&&d.best?'Weak component: '+d.best.name:'';
+ $('alternatives').textContent=stale?'Stabilized display · current frame differs':alts.length?'Also matches: '+alts.join(' / '):d.match==='Jaw-confounded match'?'Jaw-confounded: '+d.best?.name:d.name==='Unclassified'&&d.best?'Weak component: '+d.best.name:'';
  const active=Object.entries(r.aus).filter(([,v])=>v>=threshold).sort((a,b)=>b[1]-a[1]);$('fac').textContent=active.length?active.slice(0,6).map(([id])=>'AU'+id+' '+AU_NAMES[id]).join(' · '):' No strong activation';
- const notes=[c.blink?'Blink detected':null,c.speechConfound?'Jaw / speech movement may confound pattern':null,'Visible pattern, not an internal emotion.'].filter(Boolean);$('confounds').textContent=notes.join(' · ');
+ const notes=[c.blink?'Blink detected':null,c.eyeClosed?'Eyes closed (AU43)':null,r.facesDetected>1?'Multiple faces; largest selected':null,c.speechConfound?'Jaw / speech movement may confound pattern':null,'Visible pattern, not an internal emotion.'].filter(Boolean);$('confounds').textContent=notes.join(' · ');
  const ev=session.events.findLast(e=>e.rapid&&Math.abs(e.offset-t)<.12);
  if(ev?.rapid&&ev!==lastRapid&&Math.abs(ev.offset-t)<.12){lastRapid=ev;lastLiveTime=performance.now()}
  $('rapid').hidden=!lastRapid||performance.now()-lastLiveTime>2500;
@@ -73,7 +73,7 @@ function renderFrame(r,t,force=false){
 function renderInspect(){
  $('inspectTime').textContent=lastResult?fmt(lastResult.time):'—';$('inspectLabel').textContent=lastResult?.face?lastResult.classification.name:'No face / no frame';$('inspectMatch').textContent=lastResult?.face?lastResult.classification.match:'';
  const scores=lastResult?.face?Object.entries(lastResult.aus).sort((a,b)=>b[1]-a[1]):[];
- $('aus').innerHTML=scores.length?scores.map(([id,v])=>`<div class="au-row" title="${esc(AU_NAMES[id])} — blendshape proxy"><strong>AU${id} <span class="muted">${esc(AU_NAMES[id])}</span></strong><div class="bar"><span style="width:${Math.round(v*100)}%;opacity:${v>=threshold?1:.42}"></span></div><span class="tabnums">${v.toFixed(2)}</span></div>`).join(''):'<span class="tiny">No face data.</span>';
+ $('aus').innerHTML=scores.length?scores.map(([id,v])=>`<div class="au-row" title="${esc(AU_NAMES[id])} — model score"><strong>AU${id} <span class="muted">${esc(AU_NAMES[id])}</span></strong><div class="bar"><span style="width:${Math.round(v*100)}%;opacity:${v>=threshold?1:.42}"></span></div><span class="tabnums">${v.toFixed(2)}</span></div>`).join(''):'<span class="tiny">No face data.</span>';
  eventList($('events'),session.events.slice(-24).reverse());
 }
 function eventList(target,events){
@@ -81,17 +81,17 @@ function eventList(target,events){
  if(!events.length){target.innerHTML='<span class="tiny">No completed movement events yet.</span>';return}
  for(const ev of events){const b=document.createElement('button');b.className='event';b.innerHTML=`<span><span class="${ev.rapid?'candidate':''}">AU${ev.id} · ${esc(AU_NAMES[ev.id])}</span><small>${ev.rapid?'Brief candidate · ':''}${Math.round(ev.durationLower*1000)}–${Math.round(ev.durationUpper*1000)} ms observed bounds</small></span><span class="tabnums">${fmt(ev.apex)}</span>`;b.onclick=()=>{control('seek',ev.apex);changeMode('inspect')};target.append(b)}
 }
-function reportData(){return {...session.report(),title,threshold,videoInfo:{...lastInfo},generatedAt:new Date().toISOString()}}
+function reportData(){return {...session.report(),engine:engine.modelId,engineKind:engine.kind,engineVersion:engine.modelVersion,method:engine.kind==='pyfeat'?'Py-Feat v2 direct AU presence scores; heuristic expression rules, unvalidated for emotional states.':'MediaPipe blendshape AU proxies; heuristic expression rules, unvalidated for emotional states.',title,threshold,videoInfo:{...lastInfo},generatedAt:new Date().toISOString()}}
 function narrative(r){
  if(!r.totalFrames)return 'Analyze a video to build a report.';
- const sorted=Object.entries(r.counts).filter(([name])=>!['No face','Unclassified'].includes(name)).sort((a,b)=>b[1]-a[1]);
+ const sorted=Object.entries(r.matchCounts).filter(([name])=>!name.startsWith('No face')&&!name.startsWith('Unclassified')&&!name.startsWith('Ambiguous')).sort((a,b)=>b[1]-a[1]);
  const topAU=Object.entries(r.auCounts).filter(([id])=>id!=='45').sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id,n])=>'AU'+id+' ('+AU_NAMES[id]+')');
  const brief=r.events.filter(e=>e.rapid).length;
- return `Reviewed ${r.totalFrames.toLocaleString()} sampled frames; a face was detected in ${r.faceFrames.toLocaleString()}. ${sorted.length?'Most frequent classified visible patterns: '+sorted.slice(0,3).map(([name,n])=>name+' ('+n+' frames)').join(', ')+'.':'No reliable expression pattern predominated.'} ${topAU.length?'Most frequent movement proxies: '+topAU.join(', ')+'.':''} ${brief} brief movement candidate${brief===1?'':'s'} recorded. Approximate skipped frames: ${r.estimatedSkipped.toLocaleString()}. ${r.truncatedRows?'Only the most recent 24,000 frame rows are retained.':''}`;
+ return `Reviewed ${r.totalFrames.toLocaleString()} sampled frames; a face was detected in ${r.faceFrames.toLocaleString()}. ${sorted.length?'Most frequent visible pattern / match types: '+sorted.slice(0,3).map(([name,n])=>name+' ('+n+' frames)').join(', ')+'.':'No reliable expression pattern predominated.'} ${topAU.length?'Most frequent action-unit scores above threshold: '+topAU.join(', ')+'.':''} ${brief} brief movement candidate${brief===1?'':'s'} recorded. Approximate skipped frames: ${r.estimatedSkipped.toLocaleString()}. ${r.truncatedRows?'Only the most recent 24,000 frame rows are retained.':''}`;
 }
 function renderReport(force=false){
  if(!force&&performance.now()-lastRenderedReport<450)return;lastRenderedReport=performance.now();const r=reportData();$('frames').textContent=r.totalFrames.toLocaleString();$('faceFrames').textContent=r.faceFrames.toLocaleString();$('rapidCount').textContent=r.events.filter(e=>e.rapid).length.toLocaleString();$('summary').textContent=narrative(r);
- $('counts').innerHTML=Object.entries(r.counts).sort((a,b)=>b[1]-a[1]).map(([name,n])=>`<div class="count-row"><span>${esc(name)}</span><div class="bar"><span style="width:${r.totalFrames?n/r.totalFrames*100:0}%;background:${COLORS[name]||'#9aafa5'}"></span></div><span class="tabnums">${n}</span></div>`).join('');
+ $('counts').innerHTML=Object.entries(r.matchCounts).sort((a,b)=>b[1]-a[1]).map(([name,n])=>`<div class="count-row"><span>${esc(name)}</span><div class="bar"><span style="width:${r.totalFrames?n/r.totalFrames*100:0}%;background:${COLORS[name.split(' | ')[0]]||'#9aafa5'}"></span></div><span class="tabnums">${n}</span></div>`).join('');
  const ranked=r.events.slice().sort((a,b)=>Number(b.rapid)-Number(a.rapid)||b.peak-a.peak).slice(0,25);eventList($('reportEvents'),ranked);
 }
 function download(content,type,name){
@@ -99,14 +99,14 @@ function download(content,type,name){
 }
 const csv=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
 const csvRows=rows=>rows.map(row=>row.map(csv).join(',')).join('\r\n');
-$('csvBtn').onclick=()=>{const r=reportData(),ids=Object.keys(AU_NAMES);download(csvRows([['media_time_s','segment','expression_pattern','match','activation_threshold','blink','jaw_speech_confound',...ids.map(x=>'AU'+x+'_proxy')],...r.frames.map(f=>[f.time,f.segment,f.label,f.match,f.threshold,f.blink,f.speechConfound,...ids.map(id=>f.aus[id]??'')])]),'text/csv','just-the-facs-frames.csv')};
-$('eventsBtn').onclick=()=>{const r=reportData();download(csvRows([['AU_proxy','segment','onset_s','apex_s','offset_s','duration_lower_s','duration_upper_s','peak_proxy_score','brief_candidate'],...r.events.map(e=>[e.id,e.segment,e.onset,e.apex,e.offset,e.durationLower,e.durationUpper,e.peak,e.rapid])]),'text/csv','just-the-facs-events.csv')};
+$('csvBtn').onclick=()=>{const r=reportData(),ids=Object.keys(AU_NAMES);download(csvRows([['media_time_s','segment','expression_pattern','match','activation_threshold','engine','face_score','faces_detected','blink','eye_closed','jaw_speech_confound',...ids.map(x=>'AU'+x+'_score')],...r.frames.map(f=>[f.time,f.segment,f.label,f.match,f.threshold,f.engine,f.faceScore,f.facesDetected,f.blink,f.eyeClosed,f.speechConfound,...ids.map(id=>f.aus[id]??'')])]),'text/csv','just-the-facs-frames.csv')};
+$('eventsBtn').onclick=()=>{const r=reportData();download(csvRows([['AU','segment','onset_s','apex_s','offset_s','duration_lower_s','duration_upper_s','peak_model_score','brief_candidate'],...r.events.map(e=>[e.id,e.segment,e.onset,e.apex,e.offset,e.durationLower,e.durationUpper,e.peak,e.rapid])]),'text/csv','just-the-facs-events.csv')};
 $('jsonBtn').onclick=()=>download(JSON.stringify(reportData(),null,2),'application/json','just-the-facs-report.json');
-$('htmlBtn').onclick=()=>{const r=reportData();download(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Just the FACS report</title><style>body{font:15px system-ui;color:#182322;max-width:820px;margin:40px auto;padding:16px;line-height:1.55}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:8px;border-bottom:1px solid #ccc;text-align:left}h1{border-bottom:3px solid #6e9f39}small{color:#59655b}</style><h1>Just the FACS · Video report</h1><p><strong>${esc(r.title)}</strong> · ${esc(r.generatedAt)}</p><p>${esc(narrative(r))}</p><p>Observed media-time range: ${r.observedRange?.map(fmt).join(' to ')||'—'} · Activation threshold: ${r.threshold}</p><h2>Expression pattern counts</h2><table><tr><th>Pattern</th><th>Sampled frames</th></tr>${Object.entries(r.counts).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</table><h2>Movement events</h2><table><tr><th>AU proxy</th><th>Onset</th><th>Peak</th><th>Offset</th><th>Brief candidate</th></tr>${r.events.map(e=>`<tr><td>AU${e.id} ${esc(AU_NAMES[e.id])}</td><td>${fmt(e.onset)}</td><td>${fmt(e.apex)}</td><td>${fmt(e.offset)}</td><td>${e.rapid?'Yes':'No'}</td></tr>`).join('')}</table><p><small>${esc(r.method)} Frame counts reflect sampled frames, not emotional duration. Repeated review can count frames more than once. Print this document as PDF using your browser.</small></p></html>`,'text/html','just-the-facs-report.html')};
-$('resetBtn').onclick=()=>{if(session.total&&!confirm('Clear all analyzed frames and movement events for this session?'))return;reset('Session cleared');if(modelReady)control('analyze')};
+$('htmlBtn').onclick=()=>{const r=reportData();download(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Just the FACS report</title><style>body{font:15px system-ui;color:#182322;max-width:820px;margin:40px auto;padding:16px;line-height:1.55}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:8px;border-bottom:1px solid #ccc;text-align:left}h1{border-bottom:3px solid #6e9f39}small{color:#59655b}</style><h1>Just the FACS · Video report</h1><p><strong>${esc(r.title)}</strong> · ${esc(r.generatedAt)}</p><p>${esc(narrative(r))}</p><p>Observed media-time range: ${r.observedRange?.map(fmt).join(' to ')||'—'} · Activation threshold: ${r.threshold}</p><h2>Expression pattern counts</h2><table><tr><th>Pattern</th><th>Sampled frames</th></tr>${Object.entries(r.matchCounts).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</table><h2>Movement events</h2><table><tr><th>AU</th><th>Onset</th><th>Peak</th><th>Offset</th><th>Brief candidate</th></tr>${r.events.map(e=>`<tr><td>AU${e.id} ${esc(AU_NAMES[e.id])}</td><td>${fmt(e.onset)}</td><td>${fmt(e.apex)}</td><td>${fmt(e.offset)}</td><td>${e.rapid?'Yes':'No'}</td></tr>`).join('')}</table><p><small>${esc(r.method)} Frame counts reflect sampled frames, not emotional duration. Repeated review can count frames more than once. Print this document as PDF using your browser.</small></p></html>`,'text/html','just-the-facs-report.html')};
+$('resetBtn').onclick=()=>{if(session.total&&!confirm('Clear all analyzed frames and movement events for this session?'))return;connectionVersion++;frameToken++;reset('Session cleared');if(modelReady)control('analyze')};
 if(overlay){
  // The first parent message establishes the origin; frames are never forwarded elsewhere.
- addEventListener('message',e=>{
+ addEventListener('message',async e=>{
   if(e.source!==parent||e.data?.jtf!==1)return;
   if(parentOrigin===null){parentOrigin=e.origin;post('resize',{height:Math.ceil(panel.getBoundingClientRect().height)});if(modelReady)post('ready')}
   if(e.origin!==parentOrigin)return;
@@ -116,10 +116,10 @@ if(overlay){
   else if(m.type==='reset'){epoch=m.epoch;reset('Waiting for video frame…')}
   else if(m.type==='discontinuity'){epoch=m.epoch;breakSequence()}
   else if(m.type==='frame'){
-    if(m.epoch<epoch||!modelReady){m.bitmap?.close();post('ack',{id:m.id,epoch:m.epoch});return}
-    epoch=m.epoch;
-    try{process(m.bitmap,{time:m.time,info:m.info,presentedFrames:m.presentedFrames,frameDelta:m.info?.frameDelta,force:m.force})}catch(err){setStatus('Frame analysis failed','error');$('alternatives').textContent=String(err.message||err).slice(0,110)}
-    finally{m.bitmap?.close();post('ack',{id:m.id,epoch:m.epoch})}
+    if(m.epoch<epoch||!modelReady||overlayBusy){m.bitmap?.close();post('ack',{id:m.id,epoch:m.epoch});return}
+    epoch=m.epoch;overlayBusy=true;
+    try{await process(m.bitmap,{time:m.time,info:m.info,presentedFrames:m.presentedFrames,frameDelta:m.info?.frameDelta,force:m.force,isCurrent:()=>m.epoch===epoch})}catch(err){setStatus('Frame analysis failed','error');$('alternatives').textContent=String(err.message||err).slice(0,110)}
+    finally{overlayBusy=false;m.bitmap?.close();post('ack',{id:m.id,epoch:m.epoch})}
   }
  });
 } else {
@@ -130,7 +130,7 @@ if(overlay){
  async function frame(force=false,meta){
    if(!modelReady||busy||v.readyState<2||!videoURL)return;
    const token=frameToken;busy=true;let bitmap;
-   try{const t=meta?.mediaTime??v.currentTime, width=Math.min(960,v.videoWidth),height=Math.round(v.videoHeight*width/v.videoWidth);bitmap=await createImageBitmap(v,{resizeWidth:width,resizeHeight:height,resizeQuality:'medium'});if(token!==frameToken)return;process(bitmap,{time:t,info:localInfo(),presentedFrames:meta?.presentedFrames,frameDelta:lastInfo.frameDelta,force})}
+   try{const t=meta?.mediaTime??v.currentTime, width=Math.min(960,v.videoWidth),height=Math.round(v.videoHeight*width/v.videoWidth);bitmap=await createImageBitmap(v,{resizeWidth:width,resizeHeight:height,resizeQuality:'medium'});if(token!==frameToken)return;await process(bitmap,{time:t,info:localInfo(),presentedFrames:meta?.presentedFrames,frameDelta:lastInfo.frameDelta,force,isCurrent:()=>token===frameToken})}
    catch(e){setStatus('Video frame unavailable','error');$('alternatives').textContent=String(e.message||e).slice(0,110)}
    finally{bitmap?.close();busy=false}
  }
@@ -142,4 +142,12 @@ if(overlay){
  v.addEventListener('error',()=>{setStatus('Video format not supported','error');$('alternatives').textContent='Try an MP4 (H.264) or WebM file.'});
 }
 function localFrame(force){if(globalThis.localFrame)globalThis.localFrame(force)}
-(async()=>{try{await engine.load();modelReady=true;setStatus('Model ready','wait');$('emotion').textContent='Waiting for video';$('alternatives').textContent='Play a video or analyze a paused frame.';if(overlay)post('ready');else localFrame(true)}catch(e){modelError=true;setStatus('Model initialization failed','error');$('emotion').textContent='Model unavailable';$('alternatives').textContent=String(e.message||e).slice(0,140);console.error(e)}})();
+$('engineSelect').onchange=()=>{$('tokenRow').hidden=$('engineSelect').value!=='pyfeat';$('engineNote').textContent=$('engineSelect').value==='pyfeat'?'Run the local companion first. No frames leave this device.':'Uses the bundled MediaPipe model and approximate AU proxies.'};
+$('connectEngine').onclick=async()=>{
+ if(session.total&&!confirm('Switching or reconnecting starts a new session. Export current results first if needed. Continue?'))return;
+ const generation=++connectionVersion;modelReady=false;post('not-ready');$('connectEngine').disabled=true;setStatus('Connecting…','wait');
+ const next=new Engine(),kind=$('engineSelect').value,token=$('engineToken').value;
+ try{await next.load(kind,token);if(generation!==connectionVersion)return;engine=next;modelReady=true;modelError=false;reset('Engine ready');$('auTitle').textContent=kind==='pyfeat'?'FACS AU scores':'FACS proxies';$('engineToken').value='';$('engineNote').textContent=next.modelId;$('settingsBox').hidden=true;setStatus(kind==='pyfeat'?'Py-Feat v2 ready':'MediaPipe ready','wait');$('emotion').textContent='Waiting for video';$('alternatives').textContent='Play a video or analyze a paused frame.';if(overlay)post('ready');else localFrame(true)}
+ catch(e){if(generation!==connectionVersion)return;modelError=true;setStatus('Connection failed','error');$('emotion').textContent='Engine unavailable';$('alternatives').textContent=String(e.message||e).slice(0,140);$('engineNote').textContent='Check the local companion console and token.'}
+ finally{$('connectEngine').disabled=false}
+};

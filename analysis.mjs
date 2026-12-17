@@ -1,7 +1,7 @@
-// All scores are MediaPipe blendshape proxies, not certified FACS measurements.
+// Py-Feat AU presence scores or MediaPipe blendshape proxies; neither is certified FACS measurement.
 // Rule patterns are a conservative subset of published FACS Investigator's Guide mappings.
-export const COLORS={Anger:'#ff7876',Fear:'#c4a8ff',Surprise:'#ffd16e',Sadness:'#86b7ff',Happiness:'#b8f56a',Disgust:'#a6d879',Contempt:'#f3a16c',Unclassified:'#b8c7c0'};
-export const AU_NAMES={1:'Inner brow raise',2:'Outer brow raise',4:'Brow lower',5:'Upper lid raise',6:'Cheek raise (proxy)',7:'Lid tighten (proxy)',9:'Nose wrinkle (proxy)',10:'Upper lip raise',12:'Lip corner pull',14:'Dimple (proxy)',15:'Lip corner lower',17:'Chin raise (proxy)',20:'Lip stretch',24:'Lip press',26:'Jaw drop',45:'Blink'};
+export const COLORS={Anger:'#ff7876',Fear:'#c4a8ff',Surprise:'#ffd16e',Sadness:'#86b7ff',Happiness:'#b8f56a',Disgust:'#a6d879',Contempt:'#f3a16c',Unclassified:'#b8c7c0',Ambiguous:'#b8c7c0'};
+export const AU_NAMES={1:'Inner brow raise',2:'Outer brow raise',4:'Brow lower',5:'Upper lid raise',6:'Cheek raise',7:'Lid tighten',9:'Nose wrinkle',10:'Upper lip raise',11:'Nasolabial deepener',12:'Lip corner pull',14:'Dimple',15:'Lip corner lower',17:'Chin raise',20:'Lip stretch',23:'Lip tighten',24:'Lip press',25:'Lips apart',26:'Jaw drop',28:'Lip suck',43:'Eyes closed',45:'Blink'};
 const mean=(a,b)=>(a+b)/2;
 export function deriveAUs(categories){
  const c=Object.fromEntries((categories||[]).map(x=>[x.categoryName,x.score]));const g=n=>Math.max(0,Math.min(1,Number(c[n])||0));const pair=n=>mean(g(n+'Left'),g(n+'Right'));const maxPair=n=>Math.max(g(n+'Left'),g(n+'Right'));
@@ -13,7 +13,7 @@ export function deriveAUs(categories){
 const RULES=[
  {name:'Surprise',patterns:[[1,2,5],[1,2,26]]},
  {name:'Fear',patterns:[[1,2,4],[5,20],[1,2,5,20]]},
- {name:'Anger',patterns:[[4,5],[4,7],[17,24],[4,5,7,24]]},
+ {name:'Anger',patterns:[[4,5],[4,7],[17,24],[4,5,7,23],[4,5,7,24]]},
  {name:'Sadness',patterns:[[1,4],[1,4,15],[6,15],[15,17]]},
  {name:'Happiness',patterns:[[6,12],[12]]},
  {name:'Disgust',patterns:[[9],[9,17],[10,17]]},
@@ -40,13 +40,17 @@ export function classify(aus,asymmetry={},threshold=.42){
  // A single nonspecific component is not enough to assign the main label.
  const best=ranked[0];const meaningful=best&&(best.exact||best.hits.length>=2);
  const alternatives=ranked.filter(x=>x!==best&&x.hits.length>=2&&(x.exact===best?.exact||x.rank>1.8)).slice(0,2);
- return {name:meaningful?best.name:'Unclassified',match:meaningful?best.quality:'No reliable pattern',best:best||null,alternatives,ranked,speechConfound:(aus[26]||0)>.34,blink:(aus[45]||0)>.6};
+ const tied=meaningful&&alternatives.some(x=>Math.abs(x.rank-best.rank)<1e-9);
+ const speechConfound=(aus[26]||0)>.34;
+ // Jaw opening is not proof of speech. Flag surprise matches that depend on the jaw without upper-lid support.
+ const jawConfounded=meaningful&&best.exact&&best.name==='Surprise'&&best.pattern.includes(26)&&(aus[5]||0)<threshold;
+ return {name:tied?'Ambiguous':jawConfounded?'Unclassified':meaningful?best.name:'Unclassified',match:tied?'Ambiguous match':jawConfounded?'Jaw-confounded match':meaningful?best.quality:'No reliable pattern',best:best||null,alternatives:tied?[best,...alternatives]:alternatives,ranked,speechConfound,blink:(aus[45]||0)>.6,eyeClosed:(aus[43]||0)>=threshold};
 }
 export class Session{
  constructor(){this.reset()}
- reset(){this.rows=[];this.events=[];this.counts={};this.auCounts={};this.total=0;this.faces=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0}
+ reset(){this.rows=[];this.events=[];this.counts={};this.matchCounts={};this.auCounts={};this.total=0;this.faces=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0}
  discontinuity(){this.active.clear();this.last=null;this.segment++}
- observe({time,aus,classification,face,threshold,presentedFrames,frameDelta=.033}){
+ observe({time,aus,classification,face,threshold,presentedFrames,frameDelta=.033,faceScore,facesDetected,engine}){
    if(!Number.isFinite(time))return;
    if(this.last&&Math.abs(time-this.last.time)<.001){this.duplicates++;return}
    const dt=this.last?time-this.last.time:0;const last=this.last;
@@ -56,9 +60,9 @@ export class Session{
    if(last&&(dt<=0||dt>.13)){this.active.clear();this.segment++}
    this.total++;this.sourceFrames+=1+missed;this.minTime=Math.min(this.minTime,time);this.maxTime=Math.max(this.maxTime,time);
    const label=face?classification.name:'No face';
-   this.counts[label]=(this.counts[label]||0)+1;if(face)this.faces++;
+   this.counts[label]=(this.counts[label]||0)+1;const quality=face?classification.match:'No face';const mk=label+' | '+quality;this.matchCounts[mk]=(this.matchCounts[mk]||0)+1;if(face)this.faces++;
    if(this.rows.length>=24000){this.rows.shift();this.truncated++}
-   this.rows.push({time,segment:this.segment,label,threshold,match:face?classification.match:'No face',aus:face?{...aus}:{},blink:classification?.blink||false,speechConfound:classification?.speechConfound||false});
+   this.rows.push({time,segment:this.segment,label,threshold,engine,faceScore,facesDetected,match:face?classification.match:'No face',aus:face?{...aus}:{},blink:classification?.blink||false,eyeClosed:classification?.eyeClosed||false,speechConfound:classification?.speechConfound||false});
    if(!face){this.active.clear();this.last={time,presentedFrames,face:false};return}
    for(const id of Object.keys(AU_NAMES).map(Number)){
      const val=aus[id]||0;const above=val>=threshold;
@@ -68,13 +72,13 @@ export class Session{
        if(e){e.samples++;e.last=time;e.maxGap=Math.max(e.maxGap,dt);if(val>e.peak){e.peak=val;e.apex=time}}
        else if(last&&last.face&&dt>0&&dt<=.10&&!last.above?.includes(id))this.active.set(id,{id,before:last.time,onset:time,last:time,apex:time,peak:val,samples:1,maxGap:dt,segment:this.segment});
      }else if(e){
-       this.active.delete(id);const upper=time-e.before,lower=e.last-e.onset;const rapid=id!==45&&e.samples>=2&&upper<=.50&&upper>=.04&&Math.max(e.maxGap,dt)<=.10;
+       this.active.delete(id);const upper=time-e.before,lower=e.last-e.onset;const rapid=id!==45&&id!==43&&e.samples>=2&&upper<=.50&&upper>=.04&&Math.max(e.maxGap,dt)<=.10;
        const event={...e,offset:time,durationLower:lower,durationUpper:upper,rapid};
        if(this.events.length>=3000){this.events.shift();this.truncatedEvents++}this.events.push(event);
      }
    }
    this.last={time,presentedFrames,face:true,above:Object.keys(aus).map(Number).filter(id=>aus[id]>=threshold)};
  }
- report(){return {version:'0.1.0',method:'Local MediaPipe blendshape proxies and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
+ report(){return {version:'0.2.0',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},matchCounts:{...this.matchCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
 }
 export const fmt=t=>{if(!Number.isFinite(t))return '—';const ms=Math.round(t*1000),s=Math.floor(ms/1000),m=Math.floor(s/60);return `${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${String(ms%1000).padStart(3,'0')}`};
