@@ -1,4 +1,4 @@
-# Just the FACS — v0.3.1 research preview
+# Just the FACS — v0.3.2 research preview
 
 An unpacked Chrome / Microsoft Edge Manifest V3 extension for **visible facial movement review**. Live mode uses bundled MediaPipe by default; Deep Analysis uses Py-Feat v2 through an authenticated local Python companion.
 
@@ -109,4 +109,8 @@ Open Deep Analysis and choose **Import report JSON** to reopen a v0.3 Deep Analy
 
 A fixed ROI crop is optional; it is not identity tracking. **Scan density** defaults to every source frame; the updated companion additionally supports every 2nd, 4th, or 8th frame for quicker previews. Sparse previews explicitly report reduced coverage and cannot establish reliable brief-event timing. A companion restart using the updated files is needed for quick previews, not report import.
 
-In Py-Feat live mode the threshold starts at .25 and display stabilization is off; MediaPipe retains its prior default. Current-frame full rule matches appear separately from the main display. These are exploratory classification rules, not certified FACS coding or reliable inference of a person's emotions.
+In both live engines the threshold starts at .25 and display stabilization is off; choose a higher threshold if false positives are excessive. Current-frame full rule matches appear separately from the main display. These are exploratory classification rules, not certified FACS coding or reliable inference of a person's emotions.
+
+### v0.3.2: Best-fit expression labels
+
+The main display ranks supported patterns using continuous AU scores, including subthreshold components, and shows candidates even when only one relevant AU crosses the threshold. The evidence label and competing fits remain visible. Lip press and tightening support anger-associated patterns; unilateral mouth activity is required for a full contempt rule. If only nonspecific movements such as blinking or jaw opening are active, the display says Movement only rather than inventing an emotion. No active AUs means none crossed the threshold. The rankings are heuristic compatibility scores, not emotion probabilities. The Deep Analysis report viewer can also import continuous Live JSON exports; live samples remain labeled as sampled and are not treated as full source frames.

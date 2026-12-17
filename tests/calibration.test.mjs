@@ -5,7 +5,7 @@ import {roiPixels,validRegion} from '../region.mjs';
 const p=defaultProfile();assert.equal(Object.keys(p).length,20);assert.equal(thresholdFor(p,4),.25);
 p[4]=.2;p[7]=.3;
 assert.equal(classify({4:.25,7:.35},{},p).name,'Anger');
-assert.equal(classify({4:.25,7:.35},{},.42).name,'Unclassified');
+assert.equal(classify({4:.25,7:.35},{},.42).name,'No active AUs');
 assert.equal(classify({43:.43},{},p).eyeClosed,true);
 const rows=Array.from({length:12},(_,i)=>({time:i/24,face:true,facesDetected:1,aus:Object.fromEntries(DEEP_AUS.map(id=>[id,id===24?.7:.17]))}));
 const base=baselineProfile(rows,0,1,p,.1);assert.equal(base.profile[24],.8);assert.equal(base.profile[4],.27);assert.equal(base.stats[24].median,.7);

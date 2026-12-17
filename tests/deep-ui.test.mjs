@@ -40,7 +40,7 @@ assert.equal(elements.get('scan').disabled,true);video.readyState=2;video.emit('
 await elements.get('scan').onclick();
 for(let i=0;i<50&&elements.get('frameCount').textContent!=='12';i++)await new Promise(r=>setTimeout(r,10));
 assert.equal(elements.get('frameCount').textContent,'12');assert.equal(elements.get('multiCount').textContent,'12');
-assert.match(elements.get('coverage').textContent,/100.0%/);assert.match(elements.get('frames').innerHTML,/Unclassified/);
+assert.match(elements.get('coverage').textContent,/100.0%/);assert.match(elements.get('frames').innerHTML,/Anger/);
 assert.equal(elements.get('exportJson').disabled,false);
 elements.get('baseline').onclick();assert.match(elements.get('calStatus').textContent,/12 source frames/);
 assert.ok(requests.every(r=>r.options.headers['X-JTF-Token']==='local-test-token'));
@@ -50,4 +50,8 @@ const imported=new Blob([JSON.stringify({mode:'deep',rawRows:rows,source:state.m
 assert.match(elements.get('scanStatus').textContent,/Imported 12/);assert.equal(requests.length,count);
 elements.get('preset').value='.15';elements.get('preset').onchange();assert.equal(requests.length,count);
 assert.match(elements.get('eventPageInfo').textContent,/No matching events/);
+const live=new Blob([JSON.stringify({mode:'live',engine:'MediaPipe proxies',videoInfo:{frameDelta:1/24},coverage:{expected:24},frames:rows.map(r=>({time:r.time,label:'Unclassified',aus:{24:.8,45:.01}}))})]);elements.get('importJson').files=[live];await elements.get('importJson').onchange();
+assert.match(elements.get('coverage').textContent,/50.0%.*Imported live/);
+assert.match(elements.get('frames').innerHTML,/Anger/);assert.equal(elements.get('baseline').disabled,true);
+assert.equal(requests.length,count);
 console.log('PASS: mocked deep controller upload, recovery, summary, coverage, baseline and export enabling.');
