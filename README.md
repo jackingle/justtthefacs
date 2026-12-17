@@ -1,4 +1,4 @@
-# Just the FACS — v0.3.2 research preview
+# Just the FACS — v0.3.3 research preview
 
 An unpacked Chrome / Microsoft Edge Manifest V3 extension for **visible facial movement review**. Live mode uses bundled MediaPipe by default; Deep Analysis uses Py-Feat v2 through an authenticated local Python companion.
 
@@ -114,3 +114,11 @@ In both live engines the threshold starts at .25 and display stabilization is of
 ### v0.3.2: Best-fit expression labels
 
 The main display ranks supported patterns using continuous AU scores, including subthreshold components, and shows candidates even when only one relevant AU crosses the threshold. The evidence label and competing fits remain visible. Lip press and tightening support anger-associated patterns; unilateral mouth activity is required for a full contempt rule. If only nonspecific movements such as blinking or jaw opening are active, the display says Movement only rather than inventing an emotion. No active AUs means none crossed the threshold. The rankings are heuristic compatibility scores, not emotion probabilities. The Deep Analysis report viewer can also import continuous Live JSON exports; live samples remain labeled as sampled and are not treated as full source frames.
+
+### v0.3.3: MediaPipe Enhanced live mode (experimental)
+
+The new default runs in the browser without a Python companion. It uses the bundled Face Landmarker with the original blendshapes and a lightweight landmark-based mouth compression estimator. It adds AU23, AU25 and AU28 proxies and supplements AU24 with independent shape and blendshape corroboration. Ordinary mouth closure alone does not constitute lip pressing. Adaptive geometry reference uses up to 150 recent eligible closed-mouth samples (at least ten with similar pose); this is not automatically a neutral expression. For a manual reference, pause on a comfortably closed resting mouth, analyze, then choose **Set resting mouth**. Seeking, detection loss, or starting a new session resets the reference.
+
+Settings allow **MediaPipe Original** for an A/B comparison; **GPU preferred / CPU fallback** tries the browser GPU, then uses CPU if creation or inference fails. Enhanced defaults to a 0.20 mouth threshold separately from the 0.25 global threshold. Automatic ROI uses previous face landmarks and periodically refreshes the full selected region, not identity tracking. Disable automatic crop or use the manual target face region if multiple faces are present.
+
+The Inspect view displays raw vs enhanced AU24, AU23 and reference status. JSON exports retain raw blendshape-derived AU scores, enhanced values, geometry evidence, delegate and auto-crop metadata; CSV includes key comparison fields. Live speed displays measured sample throughput; frame coverage is separate. This new heuristic has synthetic regression coverage; real-device output/accuracy requires A/B testing against the original adapter, Py-Feat and human FACS annotations. Do not equate AU proxies with calibrated FACS intensity or expression labels with internal emotions.

@@ -2,11 +2,11 @@ import {classify} from './analysis.mjs';
 const ENDPOINT='http://127.0.0.1:8765';
 export class Engine{
  constructor(){this.kind='mediapipe';this.impl=null;this.token='';this.modelId=''}
- async load(kind='mediapipe',token=''){
+ async load(kind='mediapipe',token='',options={}){
   this.kind=kind;this.impl=null;this.token=token.trim();
-  if(kind==='mediapipe'){
+  if(kind.startsWith('mediapipe')){
    const {MediaPipeEngine}=await import('./mediapipe-engine.mjs');
-   this.impl=new MediaPipeEngine();await this.impl.load();this.modelId='MediaPipe Face Landmarker (AU proxies)';return;
+   this.impl=new MediaPipeEngine({...options,enhanced:kind==='mediapipe'});await this.impl.load();this.modelId=kind==='mediapipe'?'MediaPipe Enhanced (blendshape + landmark AU proxies)':'MediaPipe Face Landmarker (legacy AU proxies)';return;
   }
   if(!this.token)throw Error('Paste the companion session token.');
   const res=await fetch(ENDPOINT+'/health',{headers:{'X-JTF-Token':this.token},signal:AbortSignal.timeout(5000),cache:'no-store'});
@@ -14,8 +14,12 @@ export class Engine{
   const data=await res.json();if(!data.ready)throw Error('Local companion is not ready.');
   this.modelId=data.engine;this.modelVersion=data.version;
  }
+ resetTracking(){this.impl?.resetTracking()}
+ close(){this.impl?.close()}
+ lockReference(){if(this.kind!=='mediapipe'||!this.impl)throw Error('Connect MediaPipe Enhanced first.');return this.impl.lockReference()}
+ clearReference(){this.impl?.clearReference()}
  async analyze(image,threshold){
-  if(this.kind==='mediapipe')return {...this.impl.analyze(image,threshold),engine:this.modelId,kind:this.kind};
+  if(this.kind.startsWith('mediapipe'))return {...await this.impl.analyze(image,threshold),engine:this.modelId,kind:this.kind};
   if(!this.modelId)throw Error('Local companion is not connected.');
   const start=performance.now();
   const canvas=new OffscreenCanvas(image.width,image.height);canvas.getContext('2d').drawImage(image,0,0);

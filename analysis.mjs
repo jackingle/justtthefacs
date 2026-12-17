@@ -65,7 +65,7 @@ export class Session{
  constructor(){this.reset()}
  reset(){this.rows=[];this.events=[];this.counts={};this.matchCounts={};this.allRuleCounts={};this.confoundedRuleCounts={};this.auCounts={};this.total=0;this.faces=0;this.skipped=0;this.duplicates=0;this.last=null;this.active=new Map();this.segment=0;this.truncated=0;this.truncatedEvents=0;this.minTime=Infinity;this.maxTime=-Infinity;this.sourceFrames=0;this.maxGap=0}
  discontinuity(){this.active.clear();this.last=null;this.segment++}
- observe({time,aus,classification,face,threshold,presentedFrames,frameDelta=.033,faceScore,facesDetected,facesAnalyzed,engine,sourceFrame,hysteresis=0,asymmetry={}}){
+ observe({time,aus,classification,face,threshold,presentedFrames,frameDelta=.033,faceScore,facesDetected,facesAnalyzed,engine,sourceFrame,hysteresis=0,asymmetry={},rawAUs,evidence,delegate,autoCrop,autoRegion,referenceState}){
    if(!Number.isFinite(time))return;
    if(this.last&&Math.abs(time-this.last.time)<.001){this.duplicates++;return}
    const dt=this.last?time-this.last.time:0;const last=this.last;
@@ -80,7 +80,7 @@ export class Session{
    for(const name of new Set(ruleMatches.filter(m=>!m.confounded).map(m=>m.name)))this.allRuleCounts[name]=(this.allRuleCounts[name]||0)+1;
    for(const name of new Set(ruleMatches.filter(m=>m.confounded).map(m=>m.name)))this.confoundedRuleCounts[name]=(this.confoundedRuleCounts[name]||0)+1;
    if(this.rows.length>=24000){this.rows.shift();this.truncated++}
-   this.rows.push({time,segment:this.segment,label,threshold,engine,faceScore,facesDetected,facesAnalyzed,sourceFrame,match:face?classification.match:'No face',ruleMatches,candidateFits:face?(classification.ranked||[]).slice(0,3).map(({name,pattern,hits,quality,rank})=>({name,pattern,hits,quality,score:rank})):[],closeFit:!!classification?.closeFit,asymmetry:face?asymmetry:{},aus:face?{...aus}:{},blink:classification?.blink||false,eyeClosed:classification?.eyeClosed||false,speechConfound:classification?.speechConfound||false});
+   this.rows.push({time,segment:this.segment,label,threshold,engine,faceScore,facesDetected,facesAnalyzed,sourceFrame,match:face?classification.match:'No face',ruleMatches,candidateFits:face?(classification.ranked||[]).slice(0,3).map(({name,pattern,hits,quality,rank})=>({name,pattern,hits,quality,score:rank})):[],closeFit:!!classification?.closeFit,asymmetry:face?asymmetry:{},rawAUs:face?rawAUs:undefined,evidence:face?evidence:undefined,delegate,autoCrop,autoRegion,referenceState,aus:face?{...aus}:{},blink:classification?.blink||false,eyeClosed:classification?.eyeClosed||false,speechConfound:classification?.speechConfound||false});
    if(!face){this.active.clear();this.last={time,presentedFrames,face:false};return}
    for(const id of Object.keys(AU_NAMES).map(Number)){
      const val=aus[id]||0;const activation=thresholdFor(threshold,id);const e=this.active.get(id);
@@ -98,6 +98,6 @@ export class Session{
    }
    this.last={time,presentedFrames,face:true,above:Object.keys(aus).map(Number).filter(id=>aus[id]>=thresholdFor(threshold,id))};
  }
- report(){return {version:'0.3.2',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,coverage:coverageStats(this.total,this.skipped,this.maxGap),duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},matchCounts:{...this.matchCounts},allRuleCounts:{...this.allRuleCounts},confoundedRuleCounts:{...this.confoundedRuleCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
+ report(){return {version:'0.3.3',method:'Local facial movement estimates and heuristic expression-pattern rules; unvalidated for emotional state or microexpression detection.',totalFrames:this.total,faceFrames:this.faces,estimatedSkipped:this.skipped,coverage:coverageStats(this.total,this.skipped,this.maxGap),duplicates:this.duplicates,observedRange:this.total?[this.minTime,this.maxTime]:null,counts:{...this.counts},matchCounts:{...this.matchCounts},allRuleCounts:{...this.allRuleCounts},confoundedRuleCounts:{...this.confoundedRuleCounts},auCounts:{...this.auCounts},truncatedRows:this.truncated,truncatedEvents:this.truncatedEvents,events:this.events.slice(),frames:this.rows.slice()}}
 }
 export const fmt=t=>{if(!Number.isFinite(t))return '—';const ms=Math.round(t*1000),s=Math.floor(ms/1000),m=Math.floor(s/60);return `${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${String(ms%1000).padStart(3,'0')}`};
