@@ -13,7 +13,8 @@ inputs.forEach(el=>el.onchange=()=>{try{roi=readRoi(inputs);$('roiNote').textCon
 attachRegionDrag(canvas,value=>{if(!scanBusy)setRoi(value)});$('resetRegion').onclick=()=>setRoi(FULL_REGION);
 for(const name of ['seeked','loadeddata','pause','timeupdate'])video.addEventListener(name,()=>{if(video.paused)updateRoi()});
 $('videoFile').onchange=()=>{if(scanBusy)return;const f=$('videoFile').files[0];if(!f)return;if(raw.length&&!confirm('Opening a different video clears the displayed results. Export first if needed. Continue?'))return;raw=[];report=null;baseline=null;resultVideoFile=null;render();if(videoUrl)URL.revokeObjectURL(videoUrl);videoFile=f;videoUrl=URL.createObjectURL(f);video.src=videoUrl;$('empty').hidden=true;setRoi(FULL_REGION);$('end').value='';$('start').value='0';$('fileStatus').textContent=f.name+' · '+(f.size/1048576).toFixed(1)+' MB';updateButtons()};
-video.addEventListener('loadedmetadata',()=>{$('fileStatus').textContent=videoFile.name+' · '+fmt(video.duration)+' · '+video.videoWidth+' × '+video.videoHeight;updateButtons()});
+video.addEventListener('loadedmetadata',()=>{if(videoFile)$('fileStatus').textContent=videoFile.name+' · '+fmt(video.duration)+' · '+video.videoWidth+' × '+video.videoHeight;updateButtons()});
+video.addEventListener('loadeddata',updateButtons);video.addEventListener('canplay',updateButtons);
 video.addEventListener('error',()=>{$('fileStatus').textContent='The browser cannot display this file. A supported MP4 or WebM is recommended.'});
 function notice(id,msg,bad=false){const el=$(id);el.textContent=msg;el.className='notice '+(bad?'bad':'')}
 function updateButtons(){

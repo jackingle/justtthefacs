@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import {DEEP_AUS} from '../calibration.mjs';
 const html=fs.readFileSync(new URL('../deep.html',import.meta.url),'utf8');
 class Element {
- constructor(id){this.id=id;this.value='';this.textContent='';this.style={};this.hidden=false;this.disabled=false;this.files=[];}
- addEventListener(){} querySelectorAll(){return []}
+ constructor(id){this.id=id;this.value='';this.textContent='';this.style={};this.hidden=false;this.disabled=false;this.files=[];this.listeners={};}
+ addEventListener(name,fn){(this.listeners[name]??=[]).push(fn)}
+ emit(name){for(const f of this.listeners[name]||[])f()} querySelectorAll(){return []}
  pause(){this.paused=true}
  getContext(){return {drawImage(){},fillRect(){},strokeRect(){}}}
  getBoundingClientRect(){return {width:640,height:360,left:0,top:0}}
@@ -34,7 +35,8 @@ elements.get('token').value='local-test-token';
 await elements.get('connect').onclick();
 assert.match(elements.get('engineStatus').textContent,/Connected/);
 const file=new Blob(['test data'],{type:'video/mp4'});Object.defineProperty(file,'name',{value:'sample.mp4'});
-elements.get('videoFile').files=[file];elements.get('videoFile').onchange();
+video.readyState=0;elements.get('videoFile').files=[file];elements.get('videoFile').onchange();
+assert.equal(elements.get('scan').disabled,true);video.readyState=2;video.emit('loadeddata');assert.equal(elements.get('scan').disabled,false);
 await elements.get('scan').onclick();
 for(let i=0;i<50&&elements.get('frameCount').textContent!=='12';i++)await new Promise(r=>setTimeout(r,10));
 assert.equal(elements.get('frameCount').textContent,'12');assert.equal(elements.get('multiCount').textContent,'12');
