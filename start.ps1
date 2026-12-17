@@ -11,7 +11,7 @@ try{
     elseif(Test-Path -LiteralPath ".venv\Scripts\python.exe"){$python=(Resolve-Path -LiteralPath ".venv\Scripts\python.exe").Path}
     elseif(Test-Path -LiteralPath "..\.venv\Scripts\python.exe"){$python=(Resolve-Path -LiteralPath "..\.venv\Scripts\python.exe").Path}
     else{throw "Run setup.bat first or pass -PythonPath with your existing Python 3.12 virtual environment."}
-    if($Threads -lt 1 -or $Threads -gt 64){throw "Threads must be 1–64."}
+    if($Threads -lt 1 -or $Threads -gt 64){throw "Threads must be 1-64."}
     & $python research/server.py --research-use --device $Device --threads $Threads
     if($LASTEXITCODE -ne 0){throw "Companion stopped with exit code $LASTEXITCODE. Run setup.bat if dependencies are missing."}
 }catch{
